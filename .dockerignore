@@ -1,0 +1,7 @@
+.git
+.tmp
+.agents
+**/target
+**/.gradle
+**/build
+*.log
