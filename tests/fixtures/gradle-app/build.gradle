@@ -1,0 +1,27 @@
+plugins {
+  id 'java'
+  id 'application'
+}
+
+java {
+  sourceCompatibility = JavaVersion.VERSION_17
+  targetCompatibility = JavaVersion.VERSION_17
+}
+
+application {
+  mainClass = 'demo.App'
+}
+
+def markerPath = System.getenv('NB_REAL_GRADLE_MARKER')
+if (markerPath) {
+  def javaVersion = System.getProperty('java.version') ?: ''
+  def versionParts = javaVersion.tokenize('.')
+  def major = versionParts.size() > 1 && versionParts[0] == '1' ? versionParts[1] : versionParts[0]
+  new File(markerPath).text = [
+    "gradleVersion=${gradle.gradleVersion}",
+    "javaVersion=${javaVersion}",
+    "javaMajor=${major}",
+    "javaHome=${System.getProperty('java.home') ?: ''}",
+    '',
+  ].join('\n')
+}
