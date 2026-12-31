@@ -792,6 +792,85 @@ function M.debug_test(args)
   return run_dap(args, true, true)
 end
 
+--- Reopen (or restore from minimized) the run output panel.
+--- @return boolean opened
+function M.run_log()
+  local ok, panel = pcall(require, 'netbeans_lsp.run_panel')
+  if not ok or type(panel.open) ~= 'function' then
+    notify('run panel unavailable', vim.log.levels.ERROR)
+    return false
+  end
+  local win = panel.open()
+  if not win then
+    notify('could not open run panel', vim.log.levels.WARN)
+    return false
+  end
+  return true
+end
+
+--- Stop the selected nb-lsp main launch (direct Java or ordinary java+ DAP),
+--- optionally by run id. Routes commands through the shared scoped stop action.
+--- @param args table|string|integer|nil
+--- @return integer stopped
+function M.run_stop(args)
+  local ok, dap_integration = pcall(require, 'netbeans_lsp.integrations.dap')
+  if not ok or type(dap_integration.stop) ~= 'function' then
+    notify('dap integration unavailable', vim.log.levels.ERROR)
+    return 0
+  end
+  local raw
+  if type(args) == 'string' or type(args) == 'number' then
+    raw = tostring(args)
+  elseif type(args) == 'table' then
+    raw = trim_arg(args)
+  end
+  raw = raw and vim.trim(raw) or ''
+  local stopped, direct_stopped
+  if raw ~= '' then
+    local run_id = tonumber(raw)
+    if not run_id then
+      notify('NbRunStop expects a numeric run id', vim.log.levels.ERROR)
+      return 0
+    end
+    stopped, direct_stopped = dap_integration.stop({ run_id = run_id })
+  else
+    local panel = require('netbeans_lsp.run_panel')
+    local run = panel.current_run()
+    if not run then
+      notify('no active run to stop', vim.log.levels.WARN)
+      return 0
+    end
+    if type(dap_integration.stop_selected) == 'function' then
+      stopped, direct_stopped = dap_integration.stop_selected()
+    else
+      stopped, direct_stopped = dap_integration.stop({ run_id = run.id })
+    end
+  end
+  if stopped > 0 then
+    if direct_stopped == stopped then
+      notify(('Stopped %d direct application launch%s.'):format(stopped, stopped == 1 and '' or 's'))
+    elseif direct_stopped == 0 then
+      notify(('Stop requested for %d application launch%s; awaiting confirmation.'):format(
+        stopped,
+        stopped == 1 and '' or 's'
+      ))
+    else
+      local pending = stopped - direct_stopped
+      notify((
+        'Stopped %d direct application launch%s; stop requested for %d application launch%s awaiting confirmation.'
+      ):format(
+        direct_stopped,
+        direct_stopped == 1 and '' or 's',
+        pending,
+        pending == 1 and '' or 's'
+      ))
+    end
+  else
+    notify('no active application launch for this run', vim.log.levels.WARN)
+  end
+  return stopped
+end
+
 --- Extract a superclass from the class at the cursor (interactive prompts).
 --- @return boolean
 function M.extract_superclass()
@@ -911,6 +990,21 @@ function M.setup(cfg)
   end, {
     desc = 'Debug a Java main class via nvim-dap (optional main class and program args)',
     nargs = '*',
+  })
+  vim.api.nvim_create_user_command('NbRunLog', function()
+    M.run_log()
+  end, { desc = 'Reopen or restore the run output panel' })
+  vim.api.nvim_create_user_command('NbRunStop', function(args)
+    M.run_stop(args)
+  end, {
+    desc = 'Stop the selected nb-lsp main launch: direct Java or java+ DAP (optional run id)',
+    nargs = '?',
+  })
+  vim.api.nvim_create_user_command('NbStop', function(args)
+    M.run_stop(args)
+  end, {
+    desc = 'Stop the selected nb-lsp main launch: direct Java or java+ DAP (optional run id)',
+    nargs = '?',
   })
   vim.api.nvim_create_user_command('NbTest', function(args)
     M.run_test(args)

@@ -1346,17 +1346,22 @@ local function compute_trust_roots(prepared, cfg)
       'include_builds',
     }) do
       for _, target in ipairs(selectors[kind] or {}) do
-        local st = uv.fs_stat(target)
-        if st and st.type == 'directory' then
-          add_extra(target)
-          if kind == 'include_builds' or kind == 'project_dirs' then
-            local resolved = canonical(target) or target
-            add_scope(resolved)
-            add_directory_build_owners(target)
+        local internal = kind == 'init_scripts'
+          and type(prepared.internal_init_scripts) == 'table'
+          and prepared.internal_init_scripts[canonical(target) or target]
+        if not internal then
+          local st = uv.fs_stat(target)
+          if st and st.type == 'directory' then
+            add_extra(target)
+            if kind == 'include_builds' or kind == 'project_dirs' then
+              local resolved = canonical(target) or target
+              add_scope(resolved)
+              add_directory_build_owners(target)
+            end
+          else
+            add_extra(vim.fs.dirname(target) or target)
+            add_extra(real_owner_for_path(target))
           end
-        else
-          add_extra(vim.fs.dirname(target) or target)
-          add_extra(real_owner_for_path(target))
         end
       end
     end
@@ -1551,8 +1556,20 @@ function M.prepare_invocation(args, opts)
     return nil, exec_err
   end
 
+  local internal_init_scripts = nil
+  if type(opts.internal_init_scripts) == 'table' then
+    internal_init_scripts = {}
+    for _, path in ipairs(opts.internal_init_scripts) do
+      if type(path) == 'string' and path ~= '' then
+        local resolved = canonical(path) or path
+        internal_init_scripts[resolved] = true
+      end
+    end
+  end
+
   local prepared = {
     args = normalized,
+    internal_init_scripts = internal_init_scripts,
     context_project = context_project,
     context_source = context_source,
     context_root = context_project and context_project.root or nil,

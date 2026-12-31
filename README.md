@@ -76,8 +76,10 @@ Version selectors must be safe single path components, and custom `netbeans.url`
 | `:NbRestart` | Restart active NetBeans LSP client(s) using the current configuration |
 | `:NbReload` | Clear persistent project index cache(s) and restart active client(s) |
 | `:NbClearCache [path|all]` | Clear one project's (or all) persistent NetBeans index cache |
-| `:NbRun [MainClass] [program args...]` | Compile incrementally, resolve the project classpath, and launch a main class through nvim-dap without debugging (`noDebug`; requires the dap feature and socket transport) |
-| `:NbDebug [MainClass] [program args...]` | Launch a main class for debugging through nvim-dap (set breakpoints with your normal nvim-dap mappings) |
+| `:NbRun [MainClass] [program args...]` | Compile incrementally, resolve the runtime classpath, stream build/application output into the run panel, and launch a main class without debugging (direct Java on dual Maven+Gradle roots; `noDebug` otherwise) |
+| `:NbDebug [MainClass] [program args...]` | Compile and launch a main class under the debugger, streaming output into the run panel (breakpoints/continue use nvim-dap; dual Maven+Gradle roots use loopback JDWP attach) |
+| `:NbRunLog` | Reopen a hidden run panel or restore its one-line minimized state without starting or restarting anything |
+| `:NbRunStop [run id]` / `:NbStop [run id]` | Stop the selected nb-lsp main launch (direct Java or ordinary `java+` DAP main), or an explicit panel run id; scoped to nb-lsp launches and leaves unrelated sessions untouched. Also available via the panel `[■ Stop]` button and `Shift+F5` |
 | `:NbTest [Class[#method]]` | Run one JUnit test class/method through the build tool's test runner (Maven Surefire / Gradle Test) under the same gated invocations |
 | `:NbDebugTest [Class[#method]]` | Debug one JUnit test: spawn the JUnit Platform Console Launcher suspended on JDWP and attach the NetBeans adapter (requires junit-platform-console on the test classpath) |
 | `:NbExtractSuperclass` / `:NbExtractInterface` | Interactive Extract Superclass/Interface refactoring at the cursor (member quick-pick, then class-name prompt; applied via LSP workspace edits) |
@@ -282,6 +284,41 @@ require("netbeans_lsp").setup({
 
 The plugin seeds the session's NetBeans user directory with a Java platform definition and the `javaRuntimeId` Gradle preference before launching the server; this is the mechanism verified against the NetBeans 32.0.1 bundle. If the project's root `gradle.properties` already contains `netbeans.hint.jdkPlatform`, that platform id is used for the registered JDK, so the project's NetBeans configuration stays in agreement. `netbeans.hint.jdkPlatform=default_platform` keeps the server JDK as the Gradle runtime. A project hint with no matching `gradle_jdk`, or a failure to configure the runtime, is reported by `:checkhealth nb-lsp` and at launch instead of silently falling back to the server JDK.
 
+## Run panel, F5/Shift+F5, and main launches
+
+`:NbRun`, `:NbDebug`, and `<F5>` (when `dap.enabled` and `dap.preset = true`) create one run panel at the bottom and stream compile and application output live. Classpath resolution appears as a status phase with failure details in the panel; raw classpath command output is intentionally hidden. Open/restore/update operations preserve focus. `Shift+F5` stops the selected main launch from the panel or a Java preset buffer, with `:NbRunStop`/`:NbStop` and the `[■ Stop]` button as equivalent controls.
+
+### Panel controls, focus, and retention
+
+- The panel is a real bottom split, 10 rows high when expanded: a pinned clickable winbar plus 9 log rows. The winbar shows the selected run and status (`compiling`, `resolving classpath`, `launching`, `running`, `paused`, `exception`, `exit 0`, `failed (...)`, `terminated`, `stop failed`, `stop unconfirmed`, or a launch/attach failure) with `[-]`/`[+]` minimize/restore, `[x]` close, and `[■ Stop]` selected-run stop controls.
+- While the panel has focus: `Shift+F5` (`<S-F5>`) stops the selected main run without closing, minimizing, or restoring the panel; `m` minimizes/restores, `Enter` restores a minimized panel, `q` closes it, `G` follows the tail, `gg` jumps to the top, and `j`/`k`/arrows/`Ctrl-E`/`Ctrl-Y`/`Ctrl-D`/`Ctrl-U`/mouse wheel scroll. Clicking `[-]`/`[+]` toggles minimize, clicking `[x]` closes, and clicking `[■ Stop]` stops the selected run; non-left clicks are ignored.
+- Minimize collapses to its single status row (the clickable winbar, including `[■ Stop]`); restore returns to 10 rows without stealing window focus. Closing hides the panel without stopping a build or application. Hidden panels do not reopen automatically on new output, status updates, or process exit—use `:NbRunLog` (or start a new launch) to show the retained output. `:NbRunLog` reopens a hidden panel, restores a minimized one, reuses the same window/run, and does not create another run or panel. Stopping a run preserves the panel's expanded/minimized/hidden state, source focus, and retained logs.
+- Logs are retained in memory and bounded (2,000 lines per run, 8 retained runs, output tails for diagnostics). Stopping or closing the panel never clears retained logs; closing/minimizing also never stops a run. External window/buffer closure is cleaned up without leaking global options, and direct launches are stopped on `VimLeavePre`.
+- Panel status reports the Java process exit code/signal, not application readiness. A real invalid `--server.port=INVALID` run printed `APPLICATION FAILED` in the panel even though Spring's JVM returned exit code 0, so the panel status was `exit 0`; read the streamed log for application-level startup failures.
+
+### F5, Shift+F5, breakpoints, and feature gating
+
+- `<F5>` and the other preset keys, including `<S-F5>` (`Shift+F5` stop), are registered only in Java buffers when the `dap` feature is enabled and `dap.preset = true`; existing user mappings are preserved, including an existing `<S-F5>` mapping. With `preset = false`, preset shortcuts are removed while `:NbRun`/`:NbDebug` still work when `dap.enabled` is true. With `dap.enabled = false`, no preset mappings are installed and `:NbRun`/`:NbDebug` refuse without opening a panel or creating a run. The panel buffer also has its own local `<S-F5>` stop mapping while the panel exists.
+- `Shift+F5` stops the selected main launch through the same shared action as `[■ Stop]` and `:NbRunStop`/`:NbStop`. From a Java buffer it works with the panel expanded, minimized, or hidden: it does not open, restore, or focus the panel, preserves source focus and panel state, retains logs, and leaves other runs and unrelated nvim-dap sessions untouched. If the terminal intercepts `Shift+F5` or an existing user mapping owns `<S-F5>`, use `:NbStop` / `:NbRunStop` (or click `[■ Stop]`) as the terminal fallback command.
+- With no active nvim-dap session, `<F5>` runs `:NbDebug`. Launch stays behind the project trust gate: untrusted/denied projects do not open the panel, create a run, execute a wrapper, or start a process. Once trust is already recorded (or accepted in the prompt), the panel and its single run open immediately before async compilation completes; compile, classpath-resolution status, and launch phases reuse that run rather than creating duplicates.
+- With any active nvim-dap session, `<F5>` calls `dap.continue()` only: it preserves continue for that session (including unrelated projects), does not launch a new debug session, and does not open/close the panel. Breakpoint mappings (`<F9>`, conditions) and breakpoints remain intact for both ordinary NetBeans DAP launches and dual-build direct-debug attaches.
+- Application capture is scoped per launch: standard `java+` launches capture DAP stdout/stderr, exception details, nonzero exits/signals, launch errors, and termination into the panel run; direct launches capture process stdout/stderr and exit status. Configuration copies made by nvim-dap match by unique per-launch name or attach port/host/root, with `on_close` hooks on the bound session.
+
+### Stop action, scope, and failure semantics
+
+- The `[■ Stop]` button (expanded or minimized winbar), `Shift+F5` (panel or Java preset buffers, including with a hidden/minimized panel), and `:NbRunStop [run id]` / its `:NbStop [run id]` alias all route through the same scoped selected-run stop action (`require("netbeans_lsp.integrations.dap").stop_selected()`, backed by `stop` with a required selector: `run_id`, `launch_id`, or `root`). Programmatic `stop(...)` returns stopped and direct-launch counts.
+- Scope is the selected nb-lsp main launch only: **direct Java** launches from dual Maven+Gradle roots and **ordinary `java+` DAP main launches** from single-build Maven/Gradle roots. Other panel runs, other direct launches, and unrelated nvim-dap sessions are never targeted, and selection never defaults through global `dap.session()`. Direct `:NbRun` launches have no nvim-dap session or breakpoints; direct `:NbDebug` attaches through nvim-dap for breakpoints/continue/step and cleans up its process when the session terminates or closes. `VimLeavePre` still stops active direct processes.
+- Direct launch stops terminate the selected owned process, mark the run `terminated`, clean listeners/timers, and keep logs. Ordinary `java+` DAP main stops are asynchronous: dispatch sends `disconnect { terminateDebuggee = true }` and reports `Stop requested ... awaiting confirmation`; the run is marked `terminated` with `[application terminated]` only after the adapter confirms disconnect. If the adapter rejects or times out, or the session closes before confirmation, the run reports `stop failed` or `stop unconfirmed`, logs `[stop failed: ...]` / `[stop unconfirmed: ...]`, and shows an error notification that the application may still be running instead of claiming termination. A fallback request error while the session is still alive leaves the run active for retry; repeated stops while pending or after exit are no-ops.
+- Closing or minimizing/hiding the panel never stops either kind of launch. JUnit test/debug flows (`:NbDebugTest` and test sessions) are not run-panel main launches; continue using nvim-dap controls (`dap.terminate()` / `dap.close()`) for those and for any unrelated session.
+
+### Dual-build Maven+Gradle behavior and limits
+
+- **When it applies:** only main-class `:NbRun`/`:NbDebug` (including `<F5>`) when the resolved build root has both `pom.xml` and Gradle build markers (`build.gradle[.kts]` or `settings.gradle[.kts]`, as in Spring PetClinic commit `3be767b`). Maven remains selected. Test workflows (`:NbTest`, `:NbDebugTest`) and single-build Maven/Gradle projects keep their existing paths.
+- **Maven runtime classpath:** main classpath resolution passes `-DincludeScope=runtime`, excluding test-only dependencies (for example Spring Boot's test-scoped Docker Compose/Testcontainers starters) from the launched app. Test workflows keep `-DincludeScope=test`.
+- **Direct launch:** the plugin compiles with Maven, resolves the runtime classpath, and starts the selected Java executable directly (no NetBeans `java+` launch request, so NetBeans cannot pick the Gradle build or run `processAot`/`aotClasses`). The executable is `dap.java_path` when set, otherwise the resolved Maven runtime JDK (`maven_jdk` / `maven.jdk_home` / project target / compatible fallback) with `JAVA_HOME`/`PATH` scoped to the child. Program arguments are preserved (including quoted arguments).
+- **Debugging:** `:NbDebug` starts Java with `-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=127.0.0.1:<port>` and attaches the existing NetBeans `java+` adapter over loopback (`hostName`/`port`), preserving breakpoints, continue, stepping, exception stops, and cleanup. `:NbRun` adds no JDWP agent and does not suspend. A debug attach that never reports success fails after a bounded 15-second startup timeout, kills the owned process, and cleans listeners; successful attach/configurationDone cancels the timeout.
+- **Limits:** this narrow path does not run Maven lifecycle goals beyond `compile` + `dependency:build-classpath` (no `spring-boot:run`, AOT, package/repackage, or build-plugin JVM arguments); only the selected Java executable, JDK environment, `-cp`, main class, and program args are applied. `dap.java_path` overrides the Maven runtime JDK for this direct launch. The shared stop controls (`[■ Stop]`, `Shift+F5`, `:NbRunStop`/`:NbStop`) target selected main launches for both direct dual-build and ordinary `java+` main runs; JUnit test sessions remain under nvim-dap controls. Direct `:NbRun` intentionally has no debugger controls; use `:NbDebug` for breakpoints. Live verification targets macOS with Neovim 0.13, NetBeans 32.0.1, and Spring PetClinic `3be767b` (dual-build Maven compile/classpath + direct Java/JDWP attach).
+
 ## Installation profiles
 
 `setup()` supports two profiles:
@@ -325,7 +362,7 @@ reported as setup errors. The main options are:
 | `conflict_warning` | `true` | Warn when another Java language server (such as JDT LS) attaches to a NetBeans Java buffer. |
 | `reload` | `{ enabled = true, prompt = true }` | Build-file reload detection; `prompt = false` reloads automatically, `markers = {...}` replaces the watched marker list. |
 | `archive` | `{ enabled = true, jdk_homes = nil }` | Open `jar:`/`nbjrt:` definition locations (JDK `lib/src.zip`, dependency source jars, including the `nbjrt:file:<jdk>!/modules/<module>/<path>` syntax) in read-only buffers at the encoding-correct cursor position; works through both the definition handler and native `vim.lsp.buf.definition()` (buffer hooks). `jdk_homes` adds JDKs searched for `nbjrt:` sources. Requires `unzip` on `PATH`; class-only entries without a source jar produce an actionable warning (no decompilation). Override `lsp.handlers['textDocument/definition']` to replace the handler path. |
-| `dap` | `{ enabled = nil, preset = false, ui = false, stop_on_entry = false, java_path = nil }` | nvim-dap run/debug support via the NetBeans bundle's embedded `java+` debug adapter. When enabled (full profile default) and nvim-dap is installed, the server runs over sockets with the debug adapter in the same process and always uses an isolated (non-persistent) index cache, since socket jobs have no detached-writer guarantee; otherwise stdio transport is used unchanged. `:NbRun` (noDebug), `:NbDebug`, `:NbTest` (build-tool test run), and `:NbDebugTest` (attach) always run the incremental compile lifecycle and resolve the Maven/Gradle classpath through the shared gated invocations. JUnit debug requires junit-platform-console on the test classpath. Set `dap.preset = true` for Java debug shortcuts and `dap.ui = true` for the optional UI toggle. |
+| `dap` | `{ enabled = nil, preset = false, ui = false, stop_on_entry = false, java_path = nil }` | nvim-dap run/debug support via the NetBeans bundle's embedded `java+` debug adapter. When enabled (full profile default) and nvim-dap is installed, the server runs over sockets with the debug adapter in the same process and always uses an isolated (non-persistent) index cache, since socket jobs have no detached-writer guarantee; otherwise stdio transport is used unchanged. `:NbRun` (noDebug), `:NbDebug`, `:NbTest` (build-tool test run), and `:NbDebugTest` (attach) always run the incremental compile lifecycle and resolve the Maven/Gradle classpath through the shared gated invocations. Main launches stream into the Run panel; dual Maven+Gradle roots use direct Java/loopback JDWP attach (see Run panel above). JUnit debug requires junit-platform-console on the test classpath. Set `dap.preset = true` for Java debug shortcuts and `dap.ui = true` for the optional UI toggle. |
 
 The `full` profile enables the Maven, Gradle, shortcut, and which-key features;
 `core` disables optional integrations so only NetBeans, installation, JDK
@@ -477,10 +514,38 @@ nvim --headless -u NONE --cmd 'set rtp^=.' -l tests/unit.lua
 `tests/unit.lua` runs the focused suites in fresh Neovim processes with isolated
 state, including `tests/native_config.lua`, `tests/installer.lua`,
 `tests/jdk.lua`, `tests/activation.lua`, `tests/index.lua`, `tests/maven.lua`,
-`tests/gradle.lua`, `tests/status.lua`, and `tests/reload.lua`. It also checks
-the public fixtures under `tests/fixtures/` (`maven-app/`, `gradle-app/`, and
+`tests/gradle.lua`, `tests/status.lua`, `tests/reload.lua`, `tests/dap.lua`,
+`tests/run_panel.lua`, `tests/dap_stream.lua`, `tests/dap_app.lua`,
+`tests/run_stop.lua`, and `tests/run_ui.lua`. It also checks the public
+fixtures under `tests/fixtures/` (`maven-app/`, `gradle-app/`, and
 `lombok-app/`); always copy a fixture to a disposable directory before running
 an import or build.
+
+The run/debug suites cover bounded panel rendering/focus/minimize/restore/
+external-close cleanup, live Maven/Gradle compile streaming and failure/signal
+diagnostics, runtime-scope classpath arguments, application output/exception/
+exit capture, copied nvim-dap configs and session close hooks, dual-build
+direct Java launch/JDWP attach/stop/timeout cleanup, shared selected-run stop
+for direct Java and ordinary `java+` DAP main launches (confirmed, failed,
+unconfirmed, rejected/retried fallback, cleanup, and unrelated-session
+isolation), `<F5>` trust/continue/breakpoint behavior, clickable
+`[■ Stop]`/panel/Java `Shift+F5` mappings and cleanup, `:NbRunLog`, and scoped
+stop commands.
+
+To run the focused run/debug suites in isolated state (temporary `HOME`, XDG
+directories, and `NVIM_LOG_FILE` outside the repository):
+
+```sh
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/nb-lsp-tests.XXXXXX")"
+mkdir -p "$TMP"/{home,config,data,state,cache}
+for suite in run_panel dap_stream dap_app run_stop run_ui; do
+  HOME="$TMP/home" \
+  XDG_CONFIG_HOME="$TMP/config" XDG_DATA_HOME="$TMP/data" \
+  XDG_STATE_HOME="$TMP/state" XDG_CACHE_HOME="$TMP/cache" \
+  NVIM_LOG_FILE="$TMP/$suite.log" \
+  nvim --headless -u NONE --cmd 'set rtp^=.' -l "tests/$suite.lua"
+done
+```
 
 An optional first-install smoke test exercises the repository-level `lazyvim.lua`
 spec with actual lazy.nvim, the plain Neovim `pack/start` layout, and the real
@@ -515,6 +580,111 @@ import. Set `NB_LSP_SKIP_LOMBOK=1` to skip the network-dependent Lombok
 dependency resolution, or `NB_LSP_GRADLE_BIN` to select a matching Gradle 8.8
 launcher explicitly. No plugin state, indexes, logs, downloaded runtimes, or
 IDE metadata are written into the repository or caller cache.
+
+### Reproducible isolated PetClinic acceptance (no Docker)
+
+This is a reproducible manual/F5 acceptance check for the dual-build path at the
+Spring PetClinic commit that has both Maven and Gradle files. It needs network
+access for the temporary clone and first Maven wrapper/dependency cache, and an
+installed Neovim 0.12+, compatible JDK 21+, NetBeans 32.0.1 `nbcode`, and
+`nvim-dap`. PetClinic's default profile uses embedded H2; do not run its
+Testcontainers/Docker Compose tests or invoke Docker.
+
+```sh
+set -eu
+ROOT="$(mktemp -d "${TMPDIR:-/tmp}/nb-petclinic.XXXXXX")"
+mkdir -p "$ROOT"/{home,config/nvim,data,state,cache}
+git clone https://github.com/spring-projects/spring-petclinic.git "$ROOT/petclinic"
+git -C "$ROOT/petclinic" checkout 3be767b
+cat > "$ROOT/config/nvim/init.lua" <<'LUA'
+vim.opt.runtimepath:prepend("/path/to/nb-lsp")
+vim.opt.runtimepath:prepend("/path/to/nvim-dap")
+require("netbeans_lsp").setup({
+  profile = "full",
+  launcher = "/path/to/nbcode/bin/nbcode",
+  jdk_home = "/path/to/jdk-21",
+  -- maven_jdk = "/path/to/jdk-17", -- optional Maven/direct-launch runtime
+  dap = { enabled = true, preset = true },
+  wizard = false,
+})
+LUA
+cd "$ROOT/petclinic"
+SERVER_ADDRESS=127.0.0.1 SPRING_DOCKER_COMPOSE_ENABLED=false \
+HOME="$ROOT/home" \
+XDG_CONFIG_HOME="$ROOT/config" XDG_DATA_HOME="$ROOT/data" \
+XDG_STATE_HOME="$ROOT/state" XDG_CACHE_HOME="$ROOT/cache" \
+NVIM_LOG_FILE="$ROOT/nvim.log" \
+nvim src/main/java/org/springframework/samples/petclinic/PetClinicApplication.java
+```
+
+In the Neovim session:
+
+1. Run `:NbTrust` (or accept the trust prompt). Wait until the NetBeans client
+   is ready (`:NbStatus` shows indexing complete).
+2. Set a breakpoint with `<F9>` on the `SpringApplication.run(...)` line in
+   `PetClinicApplication.main` (line 33 at `3be767b`), then press `<F5>`.
+   Expect the 10-row bottom Run panel to open immediately with `compiling`
+   status, Maven compile output streaming live (classpath resolution appears as
+   a status phase; raw classpath command output is intentionally hidden, with
+   failures reported in the panel), no Gradle `processAot`/`aotClasses` output,
+   and debugger status `launching` → stopped at the breakpoint.
+3. Press `<F5>` again to continue. Expect panel status `running` and
+   application logs in the panel. In a separate terminal:
+   `curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/` must
+   print `200` (if port 8080 is occupied, set `SERVER_PORT=8081` in the launch
+   environment and curl that port).
+4. With the panel focused, verify `[■ Stop]` is visible beside `[-]`/`[+]`
+   and `[x]`, then test `m` (or click `[-]`) → one status row still showing
+   `[■ Stop]`, `<Enter>`/click `[+]`/`:NbRunLog` → restored 10 rows, `q`/click
+   `[x]` → hidden without stopping the app. `curl` must still return `200`
+   while the panel is hidden. Run `:NbRunLog` again to see retained compile/app
+   logs; it must reuse the same panel and run, not start another process. Run
+   `:NbRunLog` twice to verify no duplicate panel/run.
+5. Stop the app with `Shift+F5` from the Java source buffer (also try from the
+   panel and with the panel minimized or hidden), by clicking `[■ Stop]` in the
+   expanded or minimized winbar, or with the terminal fallback command
+   `:NbRunStop` (or `:NbStop`; optional numeric run id stops that panel run).
+   Expect panel status `terminated`, the Java process gone, and `curl` failing
+   to connect. Stopping must preserve source focus, the panel's
+   expanded/minimized/hidden state, and retained logs; if the panel was hidden,
+   `:NbRunLog` must still show the logs. If the terminal intercepts `Shift+F5`
+   or an existing user mapping occupies `<S-F5>`, use `:NbStop`/`:NbRunStop` or
+   click `[■ Stop]`. Closing the panel itself must never stop the app.
+
+Standard `java+` DAP acceptance check: on a single-build Maven/Gradle main
+class (one without the dual Maven+Gradle markers), repeat with `:NbRun` or
+`:NbDebug`. `Shift+F5`, `[■ Stop]`, and `:NbStop`/`:NbRunStop` should report
+`Stop requested ... awaiting confirmation`, then confirm `terminated` with
+`[application terminated]`; an adapter rejection/timeout or close without
+confirmation should show `stop failed`/`stop unconfirmed` without claiming
+termination and leave unrelated sessions untouched.
+
+Error-path checks in the same disposable environment:
+
+- **Trust gate:** with a fresh isolated data directory (or run `:NbUntrust`
+  from the project root), press `<F5>` and reject the trust prompt (or run
+  without a UI). Expect a `not trusted` notification, no Run panel/run, no
+  Maven/Gradle wrapper execution, and no HTTP listener. `:NbTrust` then `<F5>`
+  must open exactly one panel/run.
+- **Compile failure:** in the disposable clone, append an invalid Java line:
+  `printf '\nthis is not java\n' >> "$ROOT/petclinic/src/main/java/org/springframework/samples/petclinic/PetClinicApplication.java"`,
+  then press `<F5>`. Expect streamed compile output, failure diagnostics/summary
+  in the panel and status `compile failed`, and no debugger launch or HTTP
+  server. Restore with `git -C "$ROOT/petclinic" checkout -- src/main/java/org/springframework/samples/petclinic/PetClinicApplication.java`
+  and retry.
+- **Hidden panel / stop scope:** close the panel while the app is running;
+  panel output/exit must not reopen it. `:NbRunLog` restores retained logs.
+  `Shift+F5` from Java source, `[■ Stop]`, and `:NbRunStop`/`:NbStop` stop only
+  the selected nb-lsp main run (direct dual-build or ordinary `java+` main) and
+  leave other runs and unrelated nvim-dap sessions untouched. Ordinary `java+`
+  main stops confirm asynchronously or report `stop failed`/`stop unconfirmed`
+  with an error diagnostic if the adapter rejects or times out or the session
+  closes first; JUnit test/debug flows still use nvim-dap terminate/close.
+- **Attach timeout:** if the debug adapter never completes a dual-build direct
+  attach within 15 seconds, the panel reports `launch failed` with
+  `timed out waiting for debug adapter to attach`, stops the owned Java process,
+  and cleans up listeners. Fix/retry the session rather than leaving a suspended
+  JVM behind.
 
 ### Known limits and unverified areas
 

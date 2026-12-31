@@ -30,6 +30,14 @@ function M.setup(cfg)
     { '<F5>', 'Start or continue', function()
       if dap.session() then dap.continue() else vim.cmd.NbDebug() end
     end },
+    { '<S-F5>', 'Stop selected run', function()
+      local ok, commands = pcall(require, 'netbeans_lsp.commands')
+      if ok and type(commands.run_stop) == 'function' then
+        commands.run_stop()
+      else
+        vim.notify('NetBeans LSP: stop action unavailable', vim.log.levels.WARN)
+      end
+    end },
     { '<F1>', 'Step into', dap.step_into },
     { '<F2>', 'Step over', dap.step_over },
     { '<F3>', 'Step out', dap.step_out },
