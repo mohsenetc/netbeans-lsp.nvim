@@ -373,10 +373,21 @@ active. Optional integrations can still be enabled individually.
 
 If LazyVim's Java extra is enabled, disable it in `:LazyExtras` or remove its explicit import from your config. This keeps Eclipse JDT LS from attaching to the same Java buffers.
 
-For a clean first install, save this in `lua/plugins/netbeans.lua`:
+For a clean first install from GitHub, save this in `lua/plugins/netbeans.lua`:
 
 ```lua
-return dofile(vim.fn.expand("~/path/to/nb-lsp/lazyvim.lua"))({
+return {
+  "mohsenetc/netbeans-lsp.nvim",
+  lazy = false,
+  main = "netbeans_lsp",
+  opts = { profile = "core", wizard = true },
+}
+```
+
+For the full profile with its optional integrations, clone the repository locally and use the bundled spec builder:
+
+```lua
+return dofile(vim.fn.expand("~/path/to/netbeans-lsp.nvim/lazyvim.lua"))({
   profile = "full",
   wizard = true,
   -- Optional setup overrides, for example:
@@ -387,7 +398,7 @@ return dofile(vim.fn.expand("~/path/to/nb-lsp/lazyvim.lua"))({
 For a core-only install, pass the profile to the same builder:
 
 ```lua
-return dofile(vim.fn.expand("~/path/to/nb-lsp/lazyvim.lua"))({
+return dofile(vim.fn.expand("~/path/to/netbeans-lsp.nvim/lazyvim.lua"))({
   profile = "core",
 })
 ```
@@ -415,7 +426,7 @@ Plain Neovim can load the plugin and optional integrations from a package direct
 
 ```sh
 mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}/nvim/site/pack/core/start"
-git clone https://github.com/mohsenetc/nb-lsp.git \
+git clone https://github.com/mohsenetc/netbeans-lsp.nvim.git \
   "${XDG_DATA_HOME:-$HOME/.local/share}/nvim/site/pack/core/start/netbeans-lsp.nvim"
 # Optional integrations for the full profile:
 git clone https://github.com/oclay1st/maven.nvim.git \
