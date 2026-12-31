@@ -976,6 +976,33 @@ if vim.fn.filereadable(dap_script) == 1 then
   end
 end
 
+-- Run panel, streaming compile, application capture, and F5/command UI checks.
+for _, spec in ipairs({
+  { name = 'run panel', file = 'run_panel.lua' },
+  { name = 'dap compile stream', file = 'dap_stream.lua' },
+  { name = 'dap app launch', file = 'dap_app.lua' },
+  { name = 'shared run stop', file = 'run_stop.lua' },
+  { name = 'run UI commands', file = 'run_ui.lua' },
+}) do
+  local script = vim.fs.joinpath(repo_root, 'tests', spec.file)
+  if vim.fn.filereadable(script) == 1 then
+    local result = vim.system({
+      vim.v.progpath,
+      '--headless',
+      '-u',
+      'NONE',
+      '--cmd',
+      'set rtp^=' .. repo_root,
+      '-l',
+      script,
+    }, { text = true }):wait()
+    check(spec.name .. ' regression process', result.code, 0)
+    if result.code ~= 0 then
+      io.stdout:write(result.stdout or '', result.stderr or '')
+    end
+  end
+end
+
 local wizard_result = vim.system({
   vim.v.progpath, '--headless', '-u', 'NONE', '--cmd', 'set rtp^=' .. repo_root,
   '-l', vim.fs.joinpath(repo_root, 'tests', 'wizard.lua'),
