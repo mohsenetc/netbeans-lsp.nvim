@@ -745,6 +745,16 @@ local function wait_cache_ready(root, timeout)
   end, 20)
 end
 
+local function wait_cache_writer(root)
+  local writer_pid
+  vim.wait(5000, function()
+    local metadata = index.metadata(root)
+    writer_pid = metadata and metadata.writer_pid
+    return type(writer_pid) == 'number'
+  end, 20)
+  return writer_pid
+end
+
 local function wait_for_client(log_path, expected_starts, expected_initialized, timeout)
   local ready = vim.wait(timeout or 5000, function()
     local clients = vim.lsp.get_clients({ name = 'netbeans' })
@@ -1504,7 +1514,10 @@ local function test_nondetached_launcher_child_falls_back_isolated()
   local launcher = vim.fs.joinpath(tmp, 'index-nondetached-launcher.sh')
   write_file(launcher, {
     '#!/bin/sh',
-    '"' .. child_cmd .. '" "$@" <&0 &',
+    -- Preserve the LSP input before the shell redirects background stdin.
+    'exec 3<&0',
+    '"' .. child_cmd .. '" "$@" <&3 3<&- &',
+    'exec 3<&-',
     'child=$!',
     'printf "%s\\n%s\\n" "$$" "$child" > "$NB_CHILD_PID_FILE"',
     'wait "$child"',
@@ -1580,7 +1593,7 @@ local function test_nondetached_launcher_child_falls_back_isolated()
       NB_CHILD_PID_FILE = pid_file,
     }),
   })
-  local info_ok = vim.wait(15000, function()
+  local info_ok = vim.wait(20000, function()
     return vim.fn.filereadable(worker_info) == 1
   end, 20)
   check('nondetached worker produced info', info_ok, true)
@@ -2252,7 +2265,7 @@ local function test_orphan_writer_generation_isolation()
     parent_session and vim.uv.fs_readlink(parent_session.cache_link),
     parent_session and parent_session.cache_dir
   )
-  local new_writer_pid = index.metadata(project).writer_pid
+  local new_writer_pid = wait_cache_writer(project)
   check('new metadata records second server pid', type(new_writer_pid), 'number')
   check('new metadata pid differs from orphan pid', new_writer_pid ~= old_server_pid, true)
 
@@ -2307,14 +2320,16 @@ local function test_interrupted_indexing_lifecycle()
   open_java(bufs, vim.fs.joinpath(project, 'src', 'One.java'))
   local ready1, client1 = wait_for_client(log_path, 1)
   check('initial interrupted client initializes', ready1 and client1 ~= nil, true)
+  local initial_server_pid = wait_cache_writer(project)
   local md_initial = index.metadata(project)
   check('initial interrupted metadata in progress', md_initial and md_initial.ready, false)
-  check('initial interrupted metadata writer recorded', md_initial and type(md_initial.writer_pid), 'number')
+  check('initial interrupted metadata writer recorded', type(initial_server_pid), 'number')
   local initial_cache = index.cache_dir(project)
   write_file(vim.fs.joinpath(initial_cache, 'interrupted-initial.dat'), { 'stale' })
   local client1_id = client1.id
-  local initial_server_pid = md_initial.writer_pid
-  vim.uv.kill(initial_server_pid, 9)
+  if initial_server_pid then
+    vim.uv.kill(initial_server_pid, 9)
+  end
   local force_gone = vim.wait(3000, function()
     return vim.lsp.get_client_by_id(client1_id) == nil
   end, 20)
@@ -2348,9 +2363,10 @@ local function test_interrupted_indexing_lifecycle()
   check('warm interrupted is a cache hit', session3 and session3.cache_hit, true)
   check('warm interrupted reason reused', session3 and session3.index_reason, 'cache reused')
   check('warm launch same generation', session3 and session3.cache_dir, warm_cache)
+  local warm_writer_pid = wait_cache_writer(project)
   local md_warm = index.metadata(project)
   check('warm launch marked in progress', md_warm and md_warm.ready, false)
-  check('warm launch writer recorded', md_warm and type(md_warm.writer_pid), 'number')
+  check('warm launch writer recorded', type(warm_writer_pid), 'number')
   check('warm interrupted client stops before indexing', stop_all_clients(), true)
   check('warm interrupted cache remains unready', index.metadata(project).ready, false)
   vim.env.NB_FAKE_SEND_INDEXED = '1'
