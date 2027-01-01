@@ -29,14 +29,14 @@ Implemented:
   cross-process installation locks.
 - Automatic managed server JDK installation via Adoptium/Temurin metadata with
   SHA-256 verification, staging/backup transactions, and recovery.
-- Managed state lives under `stdpath("data")/nb-lsp/` (netbeans, jdks, maven,
+- Managed state lives under `stdpath("data")/netbeans-lsp.nvim/` (netbeans, jdks, maven,
   downloads, locks, manifest); session logs/userdirs and project caches live
-  under `stdpath("cache")/nb-lsp/`; nothing is written into source checkouts.
+  under `stdpath("cache")/netbeans-lsp.nvim/`; nothing is written into source checkouts.
 - Explicit `launcher`, `NETBEANS_LSP`, `jdk_home`, `gradle_jdk`, and `maven_jdk`
   overrides are preserved; existing installations are not replaced.
 - Commands: `:NbInstall`, `:NbUpdate [version]` (including `:NbUpdate rollback`
   / `:NbRollback`), `:NbRepair`, `:NbCancel`, `:NbStatus`, and
-  `:checkhealth nb-lsp`.
+  `:checkhealth netbeans-lsp.nvim`.
 - Coverage: `tests/installer.lua`, `tests/jdk.lua`, `tests/activation.lua`,
   `tests/unit.lua`.
 
@@ -89,7 +89,7 @@ Implemented:
 - Root policies honor explicit `root_dir`/`root_markers`, Maven aggregators,
   Gradle settings roots, nested independent builds, symlink canonicalization,
   and deferred root callbacks.
-- Trust store at `stdpath("data")/nb-lsp/trust.json`; one-time prompt, headless
+- Trust store at `stdpath("data")/netbeans-lsp.nvim/trust.json`; one-time prompt, headless
   refusal, `:NbTrust`/`:NbUntrust`, workspace-folder and per-buffer owner
   validation, and trust revalidation after prompts/runtime provisioning and
   immediately before build task/reload operations.
@@ -108,7 +108,7 @@ Implemented:
 
 Implemented:
 
-- Per-project cache under `stdpath("cache")/nb-lsp/projects/<project>-<hash>/`
+- Per-project cache under `stdpath("cache")/netbeans-lsp.nvim/projects/<project>-<hash>/`
   with metadata, advisory cross-process lock, per-generation ownership records,
   clean-exit/writer-PID validation, and warm reuse after clean shutdown.
 - Concurrent sessions fall back to isolated caches; build-file/dependency

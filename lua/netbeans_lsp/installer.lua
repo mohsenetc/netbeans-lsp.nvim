@@ -1,6 +1,6 @@
 --- Managed Apache NetBeans installation.
 ---
---- Layout (under `stdpath("data")/nb-lsp`):
+--- Layout (under `stdpath("data")/netbeans-lsp.nvim`):
 ---   netbeans/<version>/          extracted headless bundle (bin/nbcode)
 ---   downloads/                   verified archives and resumable `.part` files
 ---   locks/                       cross-process installation locks
@@ -1035,7 +1035,7 @@ function M.ensure_netbeans(cfg, opts)
     wait_timeout = opts.lock_timeout,
     on_wait = opts.on_wait or function(owner)
       progress.install_progress(
-        'Waiting for another nb-lsp installation' .. (owner and owner.pid and (' (pid ' .. owner.pid .. ')') or '') .. '…'
+        'Waiting for another netbeans-lsp.nvim installation' .. (owner and owner.pid and (' (pid ' .. owner.pid .. ')') or '') .. '…'
       )
     end,
   }, function()
@@ -1090,7 +1090,7 @@ function M.ensure_netbeans_async(cfg, opts, cb)
     return
   end
   if active_task then
-    complete(nil, 'another nb-lsp installation is already in progress')
+    complete(nil, 'another netbeans-lsp.nvim installation is already in progress')
     return
   end
   if not opts.force then
@@ -1111,7 +1111,7 @@ function M.ensure_netbeans_async(cfg, opts, cb)
     end,
     on_wait = opts.on_wait or function(owner)
       progress.install_progress(
-        'Waiting for another nb-lsp installation' .. (owner and owner.pid and (' (pid ' .. owner.pid .. ')') or '') .. '…'
+        'Waiting for another netbeans-lsp.nvim installation' .. (owner and owner.pid and (' (pid ' .. owner.pid .. ')') or '') .. '…'
       )
     end,
   }, function(lock, lock_err)
@@ -1870,7 +1870,7 @@ function M.ensure_jdk(cfg, opts)
     wait_timeout = opts.lock_timeout,
     on_wait = opts.on_wait or function(owner)
       progress.install_progress(
-        'Waiting for another nb-lsp JDK installation'
+        'Waiting for another netbeans-lsp.nvim JDK installation'
           .. (owner and owner.pid and (' (pid ' .. owner.pid .. ')') or '')
           .. '…'
       )
@@ -2117,7 +2117,7 @@ function M.ensure_jdk_async(cfg, opts, cb)
     return
   end
   if active_task then
-    complete(nil, 'another nb-lsp installation is already in progress')
+    complete(nil, 'another netbeans-lsp.nvim installation is already in progress')
     return
   end
   if not opts.force then
@@ -2138,7 +2138,7 @@ function M.ensure_jdk_async(cfg, opts, cb)
     end,
     on_wait = opts.on_wait or function(owner)
       progress.install_progress(
-        'Waiting for another nb-lsp JDK installation'
+        'Waiting for another netbeans-lsp.nvim JDK installation'
           .. (owner and owner.pid and (' (pid ' .. owner.pid .. ')') or '')
           .. '…'
       )

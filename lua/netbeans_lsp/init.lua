@@ -10,6 +10,7 @@ local commands = require('netbeans_lsp.commands')
 local jdk = require('netbeans_lsp.jdk')
 local activation = require('netbeans_lsp.activation')
 local index = require('netbeans_lsp.index')
+local pidfile = require('netbeans_lsp.pidfile')
 local maven_integration = require('netbeans_lsp.integrations.maven')
 local gradle_integration = require('netbeans_lsp.integrations.gradle')
 local conflicts = require('netbeans_lsp.conflicts')
@@ -18,7 +19,7 @@ local archive = require('netbeans_lsp.archive')
 local dap_integration = require('netbeans_lsp.integrations.dap')
 local refactoring = require('netbeans_lsp.refactoring')
 
---- Last setup resolution, read by `:checkhealth nb-lsp`.
+--- Last setup resolution, read by `:checkhealth netbeans-lsp.nvim`.
 --- @type table|nil
 M.config = nil
 
@@ -113,7 +114,7 @@ pump_gradle_jobs = function()
           )
           finish_gradle_job(major_key, true, res)
           pump_gradle_jobs()
-        elseif err == 'another nb-lsp installation is already in progress' then
+        elseif err == 'another netbeans-lsp.nvim installation is already in progress' then
           table.insert(gradle_jobs.queue, 1, major_key)
           schedule_gradle_retry()
         elseif err == 'installation cancelled' or err == 'download cancelled' then
@@ -311,17 +312,21 @@ end
 
 --- @param bufnr integer|nil
 --- @param owner string
-local function notify_untrusted_owner(bufnr, owner)
+--- @return string
+local function untrusted_owner_message(bufnr, owner)
   local name = ''
   if type(bufnr) == 'number' and vim.api.nvim_buf_is_valid(bufnr) then
     name = vim.api.nvim_buf_get_name(bufnr)
   end
-  vim.notify(
-    'NetBeans LSP: refusing to attach Java buffer: project is not trusted: '
-      .. tostring(owner)
-      .. (name ~= '' and (' (' .. name .. ')') or ''),
-    vim.log.levels.WARN
-  )
+  return 'NetBeans LSP: refusing to attach Java buffer: project is not trusted: '
+    .. tostring(owner)
+    .. (name ~= '' and (' (' .. name .. ')') or '')
+end
+
+--- @param bufnr integer|nil
+--- @param owner string
+local function notify_untrusted_owner(bufnr, owner)
+  vim.notify(untrusted_owner_message(bufnr, owner), vim.log.levels.WARN)
 end
 
 --- Collect canonical project/workspace roots from an actual launch config.
@@ -376,17 +381,71 @@ end
 --- config merged after setup) as well as the launch root.
 --- @param cfg table resolved setup options
 --- @param launch_config table|nil
---- @return boolean
-local function launch_config_trust_ok(cfg, launch_config)
+--- @return string|nil denial message
+local function launch_config_trust_denial(cfg, launch_config)
   local denied = first_untrusted_root(launch_config_roots(launch_config), cfg)
   if denied then
+    return 'NetBeans LSP: refusing to start untrusted project/workspace: ' .. tostring(denied)
+  end
+  return nil
+end
+
+--- Abort a client launch in the cmd() callback. Neovim 0.13+ treats a nil
+--- return as "do not start", while Neovim 0.12 does not check the return value
+--- and leaves a half-created client with a nil rpc. Raising on 0.12 is caught
+--- by vim.lsp.start() around client creation, so no client is registered or
+--- attached and the launch is refused cleanly.
+--- @param message string
+--- @return nil
+local function abort_client_start(message)
+  if vim.fn.has('nvim-0.13') == 1 then
+    vim.notify(message, vim.log.levels.WARN)
+    return nil
+  end
+  error(message, 0)
+end
+
+--- @param err string|nil
+local function notify_index_cache_error(err)
+  vim.schedule(function()
     vim.notify(
-      'NetBeans LSP: refusing to start untrusted project/workspace: ' .. tostring(denied),
+      'NetBeans LSP: persistent index cache is not writable for this session: ' .. tostring(err),
       vim.log.levels.WARN
     )
+  end)
+end
+
+--- Record the real server writer pid for persistent index ownership.
+--- @param handle table|nil
+--- @param pid integer|nil
+--- @return boolean
+local function apply_writer_pid(handle, pid)
+  if type(handle) ~= 'table' or handle.released then
     return false
   end
-  return true
+  local called_ok, writer_ok, writer_err = pcall(index.set_writer, handle, pid)
+  if not called_ok then
+    writer_err = writer_ok
+    writer_ok = false
+  end
+  if not writer_ok then
+    notify_index_cache_error(writer_err)
+  end
+  return writer_ok
+end
+
+--- Return the actual writer pid exposed by the Neovim 0.13 transport handle.
+--- @param rpc table
+--- @return integer|nil
+local function transport_writer_pid(rpc)
+  local transport = type(rpc) == 'table' and rpc.transport or nil
+  if type(transport) == 'table' and type(transport.sysobj) == 'table' then
+    local pid = tonumber(transport.sysobj.pid)
+    if pid and pid > 0 then
+      return pid
+    end
+  end
+  return nil
 end
 
 --- Match Neovim's `lsp._get_workspace_folders()` conversion.
@@ -713,21 +772,19 @@ function M.setup(opts)
 
   local defaults = {
     cmd = function(dispatchers, config)
-      if type(config) == 'table' and config._nb_lsp_denied_owner then
-        local denied = config._nb_lsp_denied_owner
-        notify_untrusted_owner(denied.bufnr, denied.root)
-        return nil
+      if type(config) == 'table' and config._netbeans_lsp_denied_owner then
+        local denied = config._netbeans_lsp_denied_owner
+        return abort_client_start(untrusted_owner_message(denied.bufnr, denied.root))
       end
-      if type(config) == 'table' and config._nb_lsp_denied_root then
-        vim.notify(
+      if type(config) == 'table' and config._netbeans_lsp_denied_root then
+        return abort_client_start(
           'NetBeans LSP: refusing to start untrusted project/workspace: '
-            .. tostring(config._nb_lsp_denied_root),
-          vim.log.levels.WARN
+            .. tostring(config._netbeans_lsp_denied_root)
         )
-        return nil
       end
-      if not launch_config_trust_ok(cfg, config) then
-        return nil
+      local denied_message = launch_config_trust_denial(cfg, config)
+      if denied_message then
+        return abort_client_start(denied_message)
       end
       local root_dir = config.root_dir or config.cmd_cwd
       local session = state.new_launch(root_dir, config)
@@ -849,15 +906,15 @@ function M.setup(opts)
       local spawn_cmd = cmd
       if vim.fn.has('win32') == 0 then
         -- Keep the launcher's stderr next to the session's other logs so an
-        -- early JVM/launcher failure is diagnosable from :checkhealth.
-        spawn_cmd = {
-          '/bin/sh',
-          '-c',
-          'log=$1; shift; exec "$@" 2>>"$log"',
-          'nb-lsp',
-          session.stderr_log,
-        }
-        vim.list_extend(spawn_cmd, cmd)
+        -- early JVM/launcher failure is diagnosable from :checkhealth. The
+        -- wrapper publishes its own pid atomically before exec so Neovim 0.12
+        -- can track the actual persistent-index writer without transport
+        -- access, and refuses to start if publication fails.
+        if session.pid_file then
+          pcall(os.remove, session.pid_file)
+          pcall(os.remove, session.pid_file .. '.tmp')
+        end
+        spawn_cmd = pidfile.wrap_command(session.stderr_log, session.pid_file, cmd)
       end
       session.server_cmd = cmd
 
@@ -875,24 +932,26 @@ function M.setup(opts)
         return nil
       end
       if session.index then
-        local pid
-        local transport = rpc.transport
-        if type(transport) == 'table' and type(transport.sysobj) == 'table' then
-          pid = transport.sysobj.pid
-        end
-        local called_ok, writer_ok, writer_err = pcall(index.set_writer, session.index, pid)
-        if not called_ok then
-          writer_err = writer_ok
-          writer_ok = false
-        end
-        if not writer_ok then
-          vim.schedule(function()
-            vim.notify(
-              'NetBeans LSP: persistent index cache is not writable for this session: '
-                .. tostring(writer_err),
-              vim.log.levels.WARN
-            )
-          end)
+        index.expect_writer(session.index)
+        local handle = session.index
+        local pid = transport_writer_pid(rpc)
+        if pid then
+          apply_writer_pid(handle, pid)
+        elseif type(session.pid_file) == 'string' and session.pid_file ~= '' and vim.fn.has('win32') == 0 then
+          session.stop_pid_watch = pidfile.watch(session.pid_file, {
+            on_pid = function(found_pid)
+              if not handle.released then
+                apply_writer_pid(handle, found_pid)
+              end
+            end,
+            on_timeout = function()
+              if not handle.released then
+                notify_index_cache_error('server process id was not published')
+              end
+            end,
+          })
+        else
+          apply_writer_pid(handle, nil)
         end
       end
       return rpc
@@ -1333,9 +1392,9 @@ function M.setup(opts)
     -- the launch config. Initialized sessions are handled via state below.
     local ok_client, client = pcall(vim.lsp.get_client_by_id, client_id)
     local client_config = ok_client and client and client.config
-    if type(client_config) == 'table' and client_config._nb_lsp_session then
-      local session = client_config._nb_lsp_session
-      client_config._nb_lsp_session = nil
+    if type(client_config) == 'table' and client_config._netbeans_lsp_session then
+      local session = client_config._netbeans_lsp_session
+      client_config._netbeans_lsp_session = nil
       if session.index then
         pcall(index.mark_exit, session.index, code, signal)
       end
@@ -1372,17 +1431,17 @@ function M.setup(opts)
   final.handlers = handlers
   local user_reuse_client = final.reuse_client
   final.reuse_client = function(client, launch_config, bufnr)
-    if launch_config._nb_lsp_denied_owner or launch_config._nb_lsp_denied_root then
+    if launch_config._netbeans_lsp_denied_owner or launch_config._netbeans_lsp_denied_root then
       return false
     end
     local owner_ok, owner = buffer_owner_trust_ok(bufnr, cfg)
     if not owner_ok then
-      launch_config._nb_lsp_denied_owner = { bufnr = bufnr, root = owner }
+      launch_config._netbeans_lsp_denied_owner = { bufnr = bufnr, root = owner }
       return false
     end
     local denied = first_untrusted_root(launch_config_roots(launch_config), cfg)
     if denied then
-      launch_config._nb_lsp_denied_root = denied
+      launch_config._netbeans_lsp_denied_root = denied
       return false
     end
     if type(user_reuse_client) == 'function' then

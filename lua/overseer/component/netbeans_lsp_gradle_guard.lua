@@ -1,4 +1,4 @@
---- Overseer component used by nb-lsp Gradle task definitions.
+--- Overseer component used by netbeans-lsp.nvim Gradle task definitions.
 ---
 --- Re-resolves the task's invocation and rechecks the project trust policy
 --- immediately before Overseer starts the process, so revoking trust or
@@ -11,13 +11,13 @@ end
 
 --- @type overseer.ComponentFileDefinition
 return {
-  desc = 'Validate nb-lsp Gradle trust and invocation before starting',
+  desc = 'Validate netbeans-lsp.nvim Gradle trust and invocation before starting',
   params = {},
   editable = false,
   constructor = function()
     return {
       on_pre_start = function(_, task)
-        local metadata = type(task.metadata) == 'table' and task.metadata.nb_lsp_gradle or nil
+        local metadata = type(task.metadata) == 'table' and task.metadata.netbeans_lsp_gradle or nil
         if type(metadata) ~= 'table' then
           return true
         end

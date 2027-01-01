@@ -13,7 +13,7 @@ M.MAX_LINES = 2000
 M.MAX_RUNS = 8
 M.MAX_PARTIAL = 8192
 
-local CLICK_FN = 'nb_lsp_run_panel_winbar_click'
+local CLICK_FN = 'netbeans_lsp_run_panel_winbar_click'
 
 local state = {
   runs = {},
@@ -382,11 +382,11 @@ function M.open(run_id)
   if not valid_win() then
     state.win, state.buf = nil, nil
     local buf = vim.api.nvim_create_buf(false, true)
-    pcall(vim.api.nvim_buf_set_name, buf, 'nb-lsp://run')
+    pcall(vim.api.nvim_buf_set_name, buf, 'netbeans-lsp.nvim://run')
     vim.bo[buf].buftype = 'nofile'
     vim.bo[buf].bufhidden = 'wipe'
     vim.bo[buf].swapfile = false
-    vim.bo[buf].filetype = 'nb-lsp-run'
+    vim.bo[buf].filetype = 'netbeans-lsp.nvim-run'
     local ok, win = pcall(vim.api.nvim_open_win, buf, false, {
       split = 'below',
       win = -1,

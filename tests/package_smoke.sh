@@ -9,7 +9,7 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd -P)"
-TMP="$(mktemp -d "${TMPDIR:-/tmp}/nb-lsp-pkg.XXXXXX")"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/netbeans-lsp.nvim-pkg.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 LAZY="${NB_LSP_LAZY_NVIM:-$HOME/.local/share/nvim/lazy/lazy.nvim}"

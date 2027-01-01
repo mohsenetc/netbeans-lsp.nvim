@@ -268,9 +268,9 @@ function M.open_resolved(resolved, range, encoding)
   local name = buffer_name(resolved)
   local buf = vim.fn.bufadd(name)
   vim.fn.bufload(buf)
-  if vim.b[buf].nb_lsp_archive ~= name then
+  if vim.b[buf].netbeans_lsp_archive ~= name then
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, resolved.lines)
-    vim.b[buf].nb_lsp_archive = name
+    vim.b[buf].netbeans_lsp_archive = name
   end
   vim.api.nvim_buf_set_option(buf, 'buftype', 'nofile')
   vim.api.nvim_buf_set_option(buf, 'bufhidden', 'hide')
@@ -498,6 +498,20 @@ local active_resolve_opts = nil
 
 local populate_buffer ---@type function (defined below)
 
+--- Resolve a URI to a buffer on both the Neovim 0.13 vim.uri API and the
+--- older vim.uri_to_bufnr() helper.
+--- @param uri string
+--- @return integer
+local function uri_to_buf(uri)
+  if type(vim.uri) == 'table' and type(vim.uri.to_buf) == 'function' then
+    return vim.uri.to_buf(uri)
+  end
+  if type(vim.uri_to_bufnr) == 'function' then
+    return vim.uri_to_bufnr(uri)
+  end
+  return vim.fn.bufadd(vim.uri_to_fname(uri))
+end
+
 local function ensure_locations_wrapper()
   if loc_wrapper_installed then
     return
@@ -527,7 +541,7 @@ local function ensure_locations_wrapper()
           and genuine_archive_uri(uri) ~= nil
         then
           seen[uri] = true
-          local ok_buf, buf = pcall(vim.uri.to_buf, uri)
+          local ok_buf, buf = pcall(uri_to_buf, uri)
           if ok_buf and type(buf) == 'number' and vim.api.nvim_buf_is_valid(buf) then
             pcall(populate_buffer, buf, vim.api.nvim_buf_get_name(buf), ok_opts and opts or nil, 'add')
           end
@@ -585,7 +599,7 @@ end
 --- @return table|nil current capture
 local function capture_list_items(buf)
   local captures, current, context_bufnr = {}, nil, nil
-  local prepopulated = vim.b[buf].nb_lsp_prepopulated
+  local prepopulated = vim.b[buf].netbeans_lsp_prepopulated
   for _, spec in ipairs(LIST_KINDS) do
     local winid = spec.kind == 'loc' and spec.winid() or nil
     local fields = spec.kind == 'loc' and spec.fields(winid) or spec.fields()
@@ -871,12 +885,12 @@ populate_buffer = function(buf, bufname, opts, mode)
   if uri == nil then
     return false
   end
-  local resolved = vim.b[buf].nb_lsp_archive_source
+  local resolved = vim.b[buf].netbeans_lsp_archive_source
   local err = nil
   if resolved == nil then
     resolved, err = M.resolve_source(M.parse(uri), opts)
     if resolved ~= nil then
-      vim.b[buf].nb_lsp_archive_source = resolved
+      vim.b[buf].netbeans_lsp_archive_source = resolved
     end
   end
   if mode == 'add' then
@@ -886,7 +900,7 @@ populate_buffer = function(buf, bufname, opts, mode)
     -- Already populated with this source: skip touching the buffer at
     -- all (repeated conversions of many locations for one URI must not
     -- rewrite its lines or advance changedtick).
-    if vim.b[buf].nb_lsp_archive_source ~= nil then
+    if vim.b[buf].netbeans_lsp_archive_source ~= nil then
       local count = vim.api.nvim_buf_line_count(buf)
       if count == #resolved.lines and count > 0 then
         local first = vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1]
@@ -912,11 +926,11 @@ populate_buffer = function(buf, bufname, opts, mode)
     end
     vim.api.nvim_buf_set_option(buf, 'readonly', true)
     vim.api.nvim_buf_set_option(buf, 'modifiable', false)
-    vim.b[buf].nb_lsp_prepopulated = #resolved.lines
+    vim.b[buf].netbeans_lsp_prepopulated = #resolved.lines
     return true
   end
   -- enter mode
-  if resolved ~= nil and vim.b[buf].nb_lsp_archive_loaded ~= nil then
+  if resolved ~= nil and vim.b[buf].netbeans_lsp_archive_loaded ~= nil then
     local count = vim.api.nvim_buf_line_count(buf)
     local first = vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1]
     if count == #resolved.lines and first == resolved.lines[1] then
@@ -928,15 +942,15 @@ populate_buffer = function(buf, bufname, opts, mode)
   vim.api.nvim_buf_set_option(buf, 'swapfile', false)
   local captures, current, context_bufnr = {}, nil, nil
   if resolved ~= nil then
-    local stored = vim.b[buf].nb_lsp_qf_capture
+    local stored = vim.b[buf].netbeans_lsp_qf_capture
     if type(stored) == 'table' then
       captures, current, context_bufnr = stored.captures or {}, stored.current, stored.context_bufnr
-      vim.b[buf].nb_lsp_qf_capture = nil
+      vim.b[buf].netbeans_lsp_qf_capture = nil
     else
       captures, current, context_bufnr = capture_list_items(buf)
     end
   end
-  vim.b[buf].nb_lsp_archive_loaded = uri
+  vim.b[buf].netbeans_lsp_archive_loaded = uri
   if resolved ~= nil then
     vim.api.nvim_buf_set_option(buf, 'modifiable', true)
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, resolved.lines)
@@ -967,7 +981,7 @@ end
 --- hooks. Re-registering replaces the previous resolver.
 --- @param resolve_opts fun(): table|nil
 function M.setup_autocmds(resolve_opts)
-  local group = vim.api.nvim_create_augroup('nb-lsp-archive', { clear = true })
+  local group = vim.api.nvim_create_augroup('netbeans-lsp.nvim-archive', { clear = true })
   active_resolve_opts = resolve_opts
   if resolve_opts == nil then
     return
@@ -1000,7 +1014,7 @@ function M.setup_autocmds(resolve_opts)
       if genuine_archive_uri(vim.api.nvim_buf_get_name(args.buf)) ~= nil then
         local captures, current, context_bufnr = capture_list_items(args.buf)
         if #captures > 0 or current ~= nil then
-          vim.b[args.buf].nb_lsp_qf_capture = {
+          vim.b[args.buf].netbeans_lsp_qf_capture = {
             captures = captures,
             current = current,
             context_bufnr = context_bufnr,

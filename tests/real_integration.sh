@@ -34,7 +34,7 @@ if [ ! -d "$NB_LSP_JDK_HOME" ]; then
   exit 1
 fi
 
-TMP="$(mktemp -d "${TMPDIR:-/tmp}/nb-lsp-real.XXXXXX")"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/netbeans-lsp.nvim-real.XXXXXX")"
 cleanup() {
   if [ -n "${TMP:-}" ]; then
     ps ax -o pid=,command= 2>/dev/null | grep -F "$TMP" | grep -E 'nbcode|org\.netbeans|platform/lib/nbexec' | grep -v grep | awk '{print $1}' | xargs -r kill 2>/dev/null || true

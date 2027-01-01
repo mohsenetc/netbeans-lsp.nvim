@@ -393,7 +393,7 @@ local click_win = panel._state().win
 check('panel click stop panel open', panel.is_open(), true)
 check('panel click stop source focus before', vim.api.nvim_get_current_win(), orig_win)
 notes = {}
-_G.nb_lsp_run_panel_winbar_click(3, 1, 'l', '')
+_G.netbeans_lsp_run_panel_winbar_click(3, 1, 'l', '')
 wait_until(function()
   return click_run.status == 'terminated' and not click_run.active
 end, 'panel click stop terminated')

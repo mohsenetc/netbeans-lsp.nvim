@@ -5,10 +5,10 @@
 ---
 --- This module requires the repository to be on Neovim's runtimepath (for
 --- example after installation, or from the plugin spec itself). For a clean
---- first install before nb-lsp is on `runtimepath`, load the repository-level
+--- first install before netbeans-lsp.nvim is on `runtimepath`, load the repository-level
 --- `lazyvim.lua` spec builder with `dofile()` instead:
 ---
----   return dofile(vim.fn.expand("~/path/to/nb-lsp/lazyvim.lua"))({
+---   return dofile(vim.fn.expand("~/path/to/netbeans-lsp.nvim/lazyvim.lua"))({
 ---     profile = "full",
 ---   })
 
@@ -36,10 +36,10 @@ function M.plugin_root()
     end
     dir = parent
   end
-  error('nb-lsp: could not locate the repository root from ' .. source_file())
+  error('netbeans-lsp.nvim: could not locate the repository root from ' .. source_file())
 end
 
---- Load config.lua without assuming nb-lsp is already on runtimepath.
+--- Load config.lua without assuming netbeans-lsp.nvim is already on runtimepath.
 --- @return table
 local function load_config()
   local ok, mod = pcall(require, 'netbeans_lsp.config')
@@ -50,7 +50,7 @@ local function load_config()
   return dofile(vim.fs.joinpath(root, 'lua', 'netbeans_lsp', 'config.lua'))
 end
 
---- @param opts table|nil setup() options passed to nb-lsp
+--- @param opts table|nil setup() options passed to netbeans-lsp.nvim
 --- @return table lazy.nvim plugin specification
 function M.spec(opts)
   opts = vim.deepcopy(opts or {})
@@ -59,11 +59,11 @@ function M.spec(opts)
   local config = load_config()
   local cfg, err = config.resolve_setup(opts)
   if not cfg then
-    error('nb-lsp: ' .. tostring(err))
+    error('netbeans-lsp.nvim: ' .. tostring(err))
   end
   local root = M.plugin_root()
   if vim.fn.filereadable(vim.fs.joinpath(root, 'lua', 'netbeans_lsp', 'init.lua')) ~= 1 then
-    error('nb-lsp: invalid plugin root ' .. root)
+    error('netbeans-lsp.nvim: invalid plugin root ' .. root)
   end
 
   local dependencies = {}
@@ -83,11 +83,11 @@ function M.spec(opts)
     }
   end
   if cfg.features.dap then
-    -- Eager (no cmd trigger): nb-lsp setup checks for nvim-dap when
+    -- Eager (no cmd trigger): netbeans-lsp.nvim setup checks for nvim-dap when
     -- deciding on socket transport at client start.
     dependencies[#dependencies + 1] = {
       'mfussenegger/nvim-dap',
-      -- No opts: nvim-dap has no setup() function; nb-lsp registers its
+      -- No opts: nvim-dap has no setup() function; netbeans-lsp.nvim registers its
       -- adapter itself and must not let lazy.nvim call one.
     }
   end

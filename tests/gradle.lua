@@ -894,7 +894,7 @@ local function test_invocation_and_trust_roots()
     unequal_inv and vim.tbl_contains(unequal_inv.trust_roots, base_child),
     false
   )
-  local unequal_meta = unequal_inv and gradle.task_definition(unequal_inv).metadata.nb_lsp_gradle
+  local unequal_meta = unequal_inv and gradle.task_definition(unequal_inv).metadata.netbeans_lsp_gradle
   check('guard metadata preserves unequal base_cwd', unequal_meta and unequal_meta.base_cwd, base_dir)
   check('guard metadata preserves unequal cwd', unequal_meta and unequal_meta.cwd, launch_dir)
   activation.set_trust(launch_child, false)
@@ -1269,7 +1269,7 @@ local function test_module_wrapper_context()
   check('module invocation JDK matches selected wrapper', inv and inv.java_home, jdk17)
   check('module invocation context source preserved', inv and inv.context_source, app)
 
-  local metadata = inv and gradle.task_definition(inv).metadata.nb_lsp_gradle
+  local metadata = inv and gradle.task_definition(inv).metadata.netbeans_lsp_gradle
   local allowed, guard_err, refreshed = gradle._prepare_task_start(metadata, cfg)
   check('module guard revalidation allowed', allowed, true)
   check('module guard revalidation no error', guard_err, nil)
@@ -1651,7 +1651,7 @@ local function test_trust_gating()
   check('task definition wrapper executable', trusted_task and trusted_task.defn.cmd[1], vim.fs.joinpath(root, 'gradlew'))
   check('task definition env JAVA_HOME', trusted_task and trusted_task.defn.env.JAVA_HOME, jdk17)
   check('task definition args', trusted_task and vim.inspect(trusted_task.defn.args), vim.inspect({ 'build' }))
-  check('task definition metadata args', trusted_task and vim.inspect(trusted_task.metadata.nb_lsp_gradle.args), vim.inspect({ 'build' }))
+  check('task definition metadata args', trusted_task and vim.inspect(trusted_task.metadata.netbeans_lsp_gradle.args), vim.inspect({ 'build' }))
   check('task cancel API works', gradle.cancel_task(trusted_task), true)
   check('task status canceled', trusted_task and trusted_task.status, 'CANCELED')
   check('task output open API works', gradle.open_output(trusted_task, 'vertical'), true)
@@ -1660,7 +1660,7 @@ local function test_trust_gating()
   check('show_tasks toggle invoked', overseer_stub.toggle_calls >= 1, true)
 
   -- Trust is revalidated immediately before the Overseer task starts.
-  local meta = trusted_task and trusted_task.metadata.nb_lsp_gradle
+  local meta = trusted_task and trusted_task.metadata.netbeans_lsp_gradle
   activation.set_trust(root, false)
   local allowed, blocked_err = gradle._prepare_task_start(meta, cfg)
   check('guard blocks revoked trust', allowed, false)
@@ -1697,7 +1697,7 @@ local function test_trust_gating()
   activation.set_trust(wrapper_b_dir, false)
   vim.fn.delete(wrapper_link)
   make_symlink(wrapper_b, wrapper_link)
-  local sym_allowed, sym_err = gradle._prepare_task_start(sym_task.metadata.nb_lsp_gradle, cfg)
+  local sym_allowed, sym_err = gradle._prepare_task_start(sym_task.metadata.netbeans_lsp_gradle, cfg)
   check('guard blocks retargeted untrusted wrapper symlink', sym_allowed, false)
   check(
     'guard symlink error mentions untrusted root',
@@ -1962,14 +1962,14 @@ local function test_task_discovery()
   local custom_template = template_names['Gradle customTask']
   local custom_def = custom_template and custom_template.builder()
   check('template builder returns task definition', type(custom_def), 'table')
-  check('template builder metadata custom args', custom_def and vim.inspect(custom_def.metadata.nb_lsp_gradle.args), vim.inspect({ 'customTask' }))
-  check('template builder uses guard component', custom_def and vim.tbl_contains(custom_def.components, 'nb_lsp_gradle_guard'), true)
+  check('template builder metadata custom args', custom_def and vim.inspect(custom_def.metadata.netbeans_lsp_gradle.args), vim.inspect({ 'customTask' }))
+  check('template builder uses guard component', custom_def and vim.tbl_contains(custom_def.components, 'netbeans_lsp_gradle_guard'), true)
   check('template builder resolves command', custom_def and custom_def.cmd[1], vim.fs.joinpath(root, 'gradlew'))
   activation.set_trust(root, false)
   local blocked_def = custom_template and custom_template.builder()
   check(
     'template builder blocks revoked trust',
-    blocked_def and blocked_def.metadata.nb_lsp_gradle.blocked_error ~= nil,
+    blocked_def and blocked_def.metadata.netbeans_lsp_gradle.blocked_error ~= nil,
     true
   )
   activation.set_trust(root, true)

@@ -167,7 +167,7 @@ function M.socket_rpc(session, launcher, jdk_home, dispatchers, config, rpc_opts
       '/bin/sh',
       '-c',
       'log=$1; shift; exec "$@" 2>>"$log"',
-      'nb-lsp',
+      'netbeans-lsp.nvim',
       session.stderr_log,
     }
     vim.list_extend(spawn_cmd, cmd)
@@ -296,6 +296,7 @@ function M.socket_rpc(session, launcher, jdk_home, dispatchers, config, rpc_opts
       session.dir = fresh.dir
       session.userdir = fresh.userdir
       session.logs_dir = fresh.logs_dir
+      session.pid_file = fresh.pid_file
       session.stderr_log = fresh.stderr_log
       session.output_log = fresh.output_log
       session.messages_log = fresh.messages_log
@@ -743,7 +744,7 @@ local function run_maven_goal(cfg, root, goals, done, stream_run_id)
   maven_int.gate_invocation_trust(prepared, cfg, function()
     local live = live_cfg(cfg)
     if live == nil then
-      done(false, 'nb-lsp dap configuration changed; aborting')
+      done(false, 'netbeans-lsp.nvim dap configuration changed; aborting')
       return
     end
     local invocation, ferr = maven_int.finish_invocation(prepared, live, { jdk_opts = { ensure = false } })
@@ -752,7 +753,7 @@ local function run_maven_goal(cfg, root, goals, done, stream_run_id)
       return
     end
     if live_cfg(cfg) == nil then
-      done(false, 'nb-lsp dap configuration changed; aborting')
+      done(false, 'netbeans-lsp.nvim dap configuration changed; aborting')
       return
     end
     local cmd = { invocation.launcher }
@@ -792,7 +793,7 @@ local function run_gradle_task(cfg, root, args, done, stream_run_id, internal_in
     end
     local live = live_cfg(cfg)
     if live == nil then
-      done(false, 'nb-lsp dap configuration changed; aborting')
+      done(false, 'netbeans-lsp.nvim dap configuration changed; aborting')
       return
     end
     local invocation, err = gradle_int.resolve_prepared(prepared, { cfg = live })
@@ -806,7 +807,7 @@ local function run_gradle_task(cfg, root, args, done, stream_run_id, internal_in
         return
       end
       if live_cfg(cfg) == nil then
-        done(false, 'nb-lsp dap configuration changed; aborting')
+        done(false, 'netbeans-lsp.nvim dap configuration changed; aborting')
         return
       end
       local cmd = { invocation.executable }
@@ -841,7 +842,7 @@ function M.build_config(cfg, root, target, classpath)
   return {
     type = 'java+',
     request = 'launch',
-    name = 'nb-lsp: ' .. (target.label or target.main_class),
+    name = 'netbeans-lsp.nvim: ' .. (target.label or target.main_class),
     mainClass = target.main_class,
     classPaths = classpath,
     cwd = root,
@@ -886,7 +887,7 @@ function M.build_attach_config(root, target, port)
   return {
     type = 'java+',
     request = 'attach',
-    name = 'nb-lsp: ' .. target.label,
+    name = 'netbeans-lsp.nvim: ' .. target.label,
     cwd = root,
     hostName = '127.0.0.1',
     port = tostring(port),
@@ -1121,7 +1122,7 @@ end
 
 local function register_standard_capture(dap, run_id, config)
   launch_listener_seq = launch_listener_seq + 1
-  local key = 'nb_lsp_app_' .. tostring(launch_listener_seq)
+  local key = 'netbeans_lsp_app_' .. tostring(launch_listener_seq)
   local capture = {
     id = launch_listener_seq,
     run_id = run_id,
@@ -1398,7 +1399,7 @@ M._attach_timeout_ms = 15000
 
 local direct_launches = {}
 
---- Stop an active nb-lsp main launch scoped by run id, launch id, and/or
+--- Stop an active netbeans-lsp.nvim main launch scoped by run id, launch id, and/or
 --- project root. Targets only direct Java launches (dual-build NbRun/NbDebug)
 --- and ordinary java+ DAP launches belonging to this plugin; never touches
 --- unrelated nvim-dap sessions. Repeated stops and already-exited launches
@@ -1458,7 +1459,7 @@ function M.stop(opts)
   return stopped, direct_stopped
 end
 
---- Stop the currently selected run panel's nb-lsp main launch, if active.
+--- Stop the currently selected run panel's netbeans-lsp.nvim main launch, if active.
 --- @return integer stopped
 --- @return integer direct_stopped
 function M.stop_selected()
@@ -1537,7 +1538,7 @@ local function launch_dual_maven_gradle(cfg, dap, root, target, classpath, run_i
     id = launch_listener_seq,
     run_id = run_id,
     root = root,
-    key = 'nb_lsp_app_' .. tostring(launch_listener_seq),
+    key = 'netbeans_lsp_app_' .. tostring(launch_listener_seq),
     debug = debug,
     finished = false,
     exited = false,
@@ -1855,7 +1856,7 @@ end
 --- @return string key listener key used
 function M._register_debuggee_cleanup(dap, root, port, job, opts)
   opts = opts or {}
-  local key = 'nb_lsp_junit_debuggee_' .. canonical(root) .. ':' .. port
+  local key = 'netbeans_lsp_junit_debuggee_' .. canonical(root) .. ':' .. port
   local function is_our_session(session)
     if session == nil or type(session.config) ~= 'table' then
       return false
@@ -2026,7 +2027,7 @@ local function launch(cfg, dap, root, bufnr, opts)
   local function finish(classpath)
     local live = live_cfg(cfg)
     if live == nil then
-      abort_launch('nb-lsp dap configuration changed; aborting launch')
+      abort_launch('netbeans-lsp.nvim dap configuration changed; aborting launch')
       return
     end
     if activation.get_decision(root, live) ~= true and kind ~= nil then
@@ -2233,7 +2234,7 @@ function M.run(opts)
   local cfg = live_cfg()
   if cfg == nil then
     notify(
-      'nvim-dap integration unavailable: install mfussenegger/nvim-dap and enable dap in nb-lsp setup (full profile enables it)',
+      'nvim-dap integration unavailable: install mfussenegger/nvim-dap and enable dap in netbeans-lsp.nvim setup (full profile enables it)',
       vim.log.levels.ERROR
     )
     return false
@@ -2253,7 +2254,7 @@ function M.run(opts)
     local function start()
       local live = live_cfg(cfg)
       if live == nil then
-        notify('nb-lsp dap configuration changed; aborting launch', vim.log.levels.ERROR)
+        notify('netbeans-lsp.nvim dap configuration changed; aborting launch', vim.log.levels.ERROR)
         return
       end
       launch(live, dap, root, bufnr, opts)

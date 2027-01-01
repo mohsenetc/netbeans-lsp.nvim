@@ -23,7 +23,7 @@ function M.setup(cfg)
   end
   local ok, dap = pcall(require, 'dap')
   if not ok then
-    vim.notify('nb-lsp: install nvim-dap to use debug shortcuts.', vim.log.levels.WARN)
+    vim.notify('netbeans-lsp.nvim: install nvim-dap to use debug shortcuts.', vim.log.levels.WARN)
     return
   end
   local keys = {
@@ -55,7 +55,7 @@ function M.setup(cfg)
   if cfg.dap.ui then
     keys[#keys + 1] = { '<leader>du', 'Toggle UI', function()
       local found, ui = pcall(require, 'dapui')
-      if found then ui.toggle() else vim.notify('nb-lsp: install and configure nvim-dap-ui.', vim.log.levels.WARN) end
+      if found then ui.toggle() else vim.notify('netbeans-lsp.nvim: install and configure nvim-dap-ui.', vim.log.levels.WARN) end
     end }
   end
 
@@ -79,7 +79,7 @@ function M.setup(cfg)
       end
     end)
     if #skipped > 0 then
-      vim.notify('nb-lsp: kept existing mappings for ' .. table.concat(skipped, ', '), vim.log.levels.WARN)
+      vim.notify('netbeans-lsp.nvim: kept existing mappings for ' .. table.concat(skipped, ', '), vim.log.levels.WARN)
     end
   end
   api.nvim_create_autocmd('FileType', { group = group, callback = function(ev) attach(ev.buf) end })

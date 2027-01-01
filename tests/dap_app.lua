@@ -344,7 +344,7 @@ contains('standard failure summary in panel', panel_text(), '[application failed
 contains('standard failure keeps output tail', panel_text(), 'TAIL_MARKER')
 check_true('standard failure notification emitted', has_note('application failed (exit code 1)') and has_note('TAIL_MARKER'))
 check('unrelated listener preserved after cleanup', fake_dap.listeners.after.event_output['keep_other'], sentinel)
-check('launch listeners cleaned after standard exit', prefix_listener_count('nb_lsp_app_'), 0)
+check('launch listeners cleaned after standard exit', prefix_listener_count('netbeans_lsp_app_'), 0)
 check('copied-config close hook removed on exit', next(std_session.on_close), nil)
 fake_dap.listeners.after.event_output['keep_other'] = nil
 
@@ -380,7 +380,7 @@ wait_until(function()
   return run and run.status == 'terminated' and not run.active
 end, 'standard terminated status')
 contains('terminated summary in panel', panel_text(), '[application terminated]')
-check('listeners cleaned after termination', prefix_listener_count('nb_lsp_app_'), 0)
+check('listeners cleaned after termination', prefix_listener_count('netbeans_lsp_app_'), 0)
 
 -- Identical ordinary launch configs stay distinct; session close hook cleans ---
 local same_root, same_buf = make_project('same', { main_class = 'demo.Same' })
@@ -486,7 +486,7 @@ wait_until(function()
   return run_c.status == 'exit 0' and not run_c.active
 end, 'third same-target copied-config launch exits')
 check('third copied-config session hook removed', next(session_c.on_close), nil)
-check('listeners cleaned after same-target launches', prefix_listener_count('nb_lsp_app_'), 0)
+check('listeners cleaned after same-target launches', prefix_listener_count('netbeans_lsp_app_'), 0)
 
 -- Dual-build Maven+Gradle: NbRun uses resolved Maven classpath, no DAP launch --
 local dual_run_root, dual_run_buf, dual_run_dep = make_project('dual-run', {
@@ -642,7 +642,7 @@ vim.wait(320, function()
 end, 20)
 check('successful attach cancels startup timeout', latest_run('demo.DualDebugApp').status, 'running')
 check_true('successful attach keeps process alive past timeout', pid_alive(pid))
-check_true('successful attach keeps listeners active', prefix_listener_count('nb_lsp_app_') > 0)
+check_true('successful attach keeps listeners active', prefix_listener_count('netbeans_lsp_app_') > 0)
 wait_until(function()
   local run = latest_run('demo.DualDebugApp')
   return run and run.status == 'running' and panel_text():find('DEBUG_APP_READY', 1, true) ~= nil
@@ -682,7 +682,7 @@ vim.wait(80)
 check('unrelated debug event ignored', latest_run('demo.DualDebugApp').status, 'running')
 check('unrelated debug output ignored', panel_text():find('UNRELATED_DEBUG_OUT', 1, true), nil)
 check_true('unrelated debug event keeps process alive', pid_alive(pid))
-check_true('dual debug listeners active while running', prefix_listener_count('nb_lsp_app_') > 0)
+check_true('dual debug listeners active while running', prefix_listener_count('netbeans_lsp_app_') > 0)
 
 fire('event_terminated', dbg_session, {})
 wait_until(function()
@@ -693,7 +693,7 @@ wait_until(function()
   return not pid_alive(pid)
 end, 'dual debug process cleanup', 5000)
 contains('dual debug termination summary', panel_text(), '[application terminated]')
-check('dual debug listeners cleaned after termination', prefix_listener_count('nb_lsp_app_'), 0)
+check('dual debug listeners cleaned after termination', prefix_listener_count('netbeans_lsp_app_'), 0)
 check('dual debug close hook removed after termination', next(dbg_session.on_close), nil)
 check('dual debug spawns stay single after cleanup', count_occurrences(table.concat(vim.fn.readfile(dual_dbg_log), '\n'), 'SPAWNED'), 1)
 check('dual debug termination is not failure', has_note('application failed'), false)
@@ -854,7 +854,7 @@ check_true('startup timeout notified', has_note('timed out waiting for debug ada
 wait_until(function()
   return not pid_alive(timeout_pid_value)
 end, 'startup timeout kills process', 5000)
-check('startup timeout listeners cleaned', prefix_listener_count('nb_lsp_app_'), 0)
+check('startup timeout listeners cleaned', prefix_listener_count('netbeans_lsp_app_'), 0)
 dap_int._attach_timeout_ms = 15000
 
 vim.notify = orig_notify

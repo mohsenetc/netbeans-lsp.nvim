@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-linux:
+    name: Unit tests (Linux)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Neovim 0.12.6
+        run: |
+          curl -fsSLo nvim-linux-x86_64.tar.gz \
+            https://github.com/neovim/neovim/releases/download/v0.12.6/nvim-linux-x86_64.tar.gz
+          tar -xzf nvim-linux-x86_64.tar.gz
+          echo "$PWD/nvim-linux-x86_64/bin" >> "$GITHUB_PATH"
+          ./nvim-linux-x86_64/bin/nvim --version
+      - name: Run unit tests
+        run: nvim --headless -u NONE --cmd 'set rtp^=.' -l tests/unit.lua

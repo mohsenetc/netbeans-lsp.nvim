@@ -2280,8 +2280,8 @@ function M.task_definition(invocation, opts)
     args = vim.deepcopy(invocation.args),
     cwd = invocation.cwd,
     env = invocation.env,
-    metadata = { nb_lsp_gradle = metadata },
-    components = { 'default', 'nb_lsp_gradle_guard' },
+    metadata = { netbeans_lsp_gradle = metadata },
+    components = { 'default', 'netbeans_lsp_gradle_guard' },
   }
 end
 
@@ -2305,8 +2305,8 @@ local function blocked_task_definition(project, args, err, jdk_opts)
     name = display_name_for_args(args),
     cmd = { 'true' },
     cwd = base_cwd,
-    metadata = { nb_lsp_gradle = metadata },
-    components = { 'default', 'nb_lsp_gradle_guard' },
+    metadata = { netbeans_lsp_gradle = metadata },
+    components = { 'default', 'netbeans_lsp_gradle_guard' },
   }
 end
 
@@ -2475,7 +2475,7 @@ end
 
 --- Validate/resolve a task's saved invocation immediately before Overseer
 --- starts it (re-resolving wrapper/symlink trust owners and JDK availability).
---- @param metadata table task.metadata.nb_lsp_gradle
+--- @param metadata table task.metadata.netbeans_lsp_gradle
 --- @param cfg table|nil
 --- @return boolean allowed
 --- @return string|nil err
@@ -2564,7 +2564,7 @@ local function start_overseer_task(defn)
     return nil, err
   end
   if started == false then
-    local meta = type(task.metadata) == 'table' and task.metadata.nb_lsp_gradle or nil
+    local meta = type(task.metadata) == 'table' and task.metadata.netbeans_lsp_gradle or nil
     local blocked_err = type(meta) == 'table' and meta.blocked_error or nil
     pcall(task.dispose, task, true)
     if blocked_err then

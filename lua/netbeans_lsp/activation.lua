@@ -273,7 +273,7 @@ function M.resolve_trust_root(path)
     if policy.mode == 'root_dir' and type(policy.root_dir) == 'string' then
       return M.canonical(vim.fn.expand(policy.root_dir))
     elseif policy.mode == 'root_markers' and type(policy.root_markers) == 'table' then
-      local probe = vim.fs.joinpath(normalized, '__nb_lsp_probe__')
+      local probe = vim.fs.joinpath(normalized, '__netbeans_lsp_probe__')
       local found = vim.fs.root(probe, policy.root_markers)
       if type(found) == 'string' and found ~= '' then
         return M.canonical(found)
@@ -444,7 +444,7 @@ function M.discover(start_dir, cfg)
           return nil
         end
       elseif policy.mode == 'root_markers' and type(policy.root_markers) == 'table' then
-        local probe = vim.fs.joinpath(dir, '__nb_lsp_probe__')
+        local probe = vim.fs.joinpath(dir, '__netbeans_lsp_probe__')
         local found = vim.fs.root(probe, policy.root_markers)
         if type(found) == 'string' and found ~= '' then
           return M.canonical(found)

@@ -21,7 +21,7 @@ end
 
 function M.open(opts, cfg, saved, apply)
   if cfg.wizard == false then
-    vim.notify('nb-lsp: remove wizard = false to use :NbSetup.', vim.log.levels.INFO)
+    vim.notify('netbeans-lsp.nvim: remove wizard = false to use :NbSetup.', vim.log.levels.INFO)
     return
   end
   if window and api.nvim_win_is_valid(window) then
@@ -115,12 +115,12 @@ function M.open(opts, cfg, saved, apply)
     end
     local ok, err = pcall(save, config.preferences_path(cfg.profile), choices)
     if not ok then
-      vim.notify('nb-lsp: ' .. tostring(err), vim.log.levels.ERROR)
+      vim.notify('netbeans-lsp.nvim: ' .. tostring(err), vim.log.levels.ERROR)
       return
     end
     M.close()
     apply()
-    vim.notify('nb-lsp: setup saved. Restart Neovim for changed dependencies or running servers.')
+    vim.notify('netbeans-lsp.nvim: setup saved. Restart Neovim for changed dependencies or running servers.')
   end)
   render()
   api.nvim_win_set_cursor(window, { 2, 4 })

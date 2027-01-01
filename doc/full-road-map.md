@@ -1,4 +1,4 @@
-I really like this direction. I think **nb-lsp should become a complete Java development package for Neovim**, with Apache NetBeans as its engine.
+I really like this direction. I think **netbeans-lsp.nvim should become a complete Java development package for Neovim**, with Apache NetBeans as its engine.
 
 The goal should be that a developer installs one plugin, opens a Java project, and starts working without manually configuring language servers, downloading JDKs, or configuring build tools.
 
@@ -34,7 +34,7 @@ The biggest opportunity now is moving everything we've configured manually on yo
 
 **Priority — P0**
 
-When someone installs nb-lsp, it should manage its own runtime.
+When someone installs netbeans-lsp.nvim, it should manage its own runtime.
 
 ### First launch workflow
 
@@ -79,7 +79,7 @@ Ready
 ### Proposed directory structure
 
 ```text
-~/.local/share/nvim/nb-lsp/
+~/.local/share/nvim/netbeans-lsp.nvim/
 ├── netbeans/
 │   └── 32.0.1/
 ├── jdks/
@@ -89,14 +89,14 @@ Ready
 ├── downloads/
 └── manifest.json
 
-~/.cache/nvim/nb-lsp/
+~/.cache/nvim/netbeans-lsp.nvim/
 ├── projects/
 │   ├── <project-hash>/
 │   └── <project-hash>/
 └── logs/
 ```
 
-Everything managed by nb-lsp stays outside the user's source tree.
+Everything managed by netbeans-lsp.nvim stays outside the user's source tree.
 
 ### Installation commands
 
@@ -106,7 +106,7 @@ Everything managed by nb-lsp stays outside the user's source tree.
 | `:NbUpdate` | Update managed components |
 | `:NbStatus` | Show installation and server status |
 | `:NbRepair` | Repair a broken installation |
-| `:checkhealth nb-lsp` | Diagnose configuration problems |
+| `:checkhealth netbeans-lsp.nvim` | Diagnose configuration problems |
 
 I would initially target macOS and Linux, supporting ARM64 and x86_64 where verified bundles are available.
 
@@ -192,7 +192,7 @@ Currently, we have related logic in two places, our plugin and your personal Laz
 
 **Yes, absolutely.** This is one of the improvements I would prioritize.
 
-Currently, your LazyVim configuration loads nb-lsp through `ft = "java"`. That means NetBeans starts when you open a Java file.
+Currently, your LazyVim configuration loads netbeans-lsp.nvim through `ft = "java"`. That means NetBeans starts when you open a Java file.
 
 Imagine opening your SSO project and spending 30 seconds looking through the explorer or editing configuration files. We could use that time to prepare the Java project in the background.
 
@@ -421,7 +421,7 @@ The plugin should never rewrite someone's Neovim configuration automatically.
 ### Proposed internal structure
 
 ```text
-nb-lsp/
+netbeans-lsp.nvim/
 ├── lua/
 │   └── netbeans_lsp/
 │       ├── init.lua
@@ -509,7 +509,7 @@ was not rerun as part of the local phase 2.10 verification.
 
 The real opportunity is making Java development in Neovim easy to set up and maintain. NetBeans already provides the language intelligence. Our responsibility is to make the installation, project management, build tools, and developer experience work together seamlessly.
 
-I'd keep the name `nb-lsp` for now and position it as **a batteries-included Java development environment for Neovim, powered by Apache NetBeans.**
+I'd keep the name `netbeans-lsp.nvim` for now and position it as **a batteries-included Java development environment for Neovim, powered by Apache NetBeans.**
 
 No code or files have been changed.
 
@@ -519,7 +519,7 @@ No code or files have been changed.
 
 After Milestone 2, measure how quickly a developer can start editing Java and how responsive the editor stays once the project is ready. This is a separate milestone from implementation phase 2.5, which covers persistent indexing.
 
-Compare Apache NetBeans with nb-lsp and Eclipse JDT LS with nvim-jdtls. Include IntelliJ LSP when available on the same machine. All results are pending.
+Compare Apache NetBeans with netbeans-lsp.nvim and Eclipse JDT LS with nvim-jdtls. Include IntelliJ LSP when available on the same machine. All results are pending.
 
 ## What counts as ready?
 
