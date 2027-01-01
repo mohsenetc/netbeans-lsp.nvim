@@ -1,4 +1,4 @@
---- `:checkhealth nb-lsp`
+--- `:checkhealth netbeans-lsp.nvim`
 ---
 --- Reports the resolved launcher and bundle, server JDK, effective Gradle
 --- runtime (when a Gradle project or gradle_jdk is available), project root,
@@ -279,7 +279,7 @@ local function preview_gradle(root, config)
     vim.health.error('Gradle JDK: could not determine Java version at ' .. home, { advice })
     return
   end
-  local id = hint_id or ('nb_lsp_jdk_' .. (tostring(info.spec_version or info.major):gsub('[^%w]', '_')))
+  local id = hint_id or ('netbeans_lsp_jdk_' .. (tostring(info.spec_version or info.major):gsub('[^%w]', '_')))
   vim.health.ok(
     ('Gradle runtime: %s %s at %s (platform id %q%s)'):format(
       info.vendor or 'JDK',
@@ -391,7 +391,7 @@ local function report_client(client, config)
 end
 
 function M.check()
-  vim.health.start('nb-lsp')
+  vim.health.start('netbeans-lsp.nvim')
 
   local init = require('netbeans_lsp')
   local config = init.config

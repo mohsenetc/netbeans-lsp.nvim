@@ -938,7 +938,7 @@ local function test_vim_enter_gradle_provisioning()
   local ready = vim.wait(10000, function()
     local pref = read_text(pref_marker) or ''
     local log = read_text(log_path) or ''
-    return pref:find('javaRuntimeId=nb_lsp_jdk_17', 1, true) ~= nil
+    return pref:find('javaRuntimeId=netbeans_lsp_jdk_17', 1, true) ~= nil
       and log:find('textDocument/didOpen', 1, true) ~= nil
   end, 25)
   check('VimEnter Gradle background+foreground converge', ready, true)
@@ -1354,14 +1354,23 @@ local function test_nil_root_and_mutable_workspace_trust()
   activation.activate(root_proj, plugin.config.options)
   vim.wait(200)
   check('native-mutated denied workspace blocks background launch', vim.fn.filereadable(mutable_marker), 0)
-  local cmd_result = vim.lsp.config['netbeans'].cmd({}, {
+  local cmd_ok, cmd_result = pcall(vim.lsp.config['netbeans'].cmd, {}, {
     root_dir = root_proj,
     workspace_folders = {
       { uri = vim.uri_from_fname(root_proj), name = 'root' },
       { uri = vim.uri_from_fname(denied_ws), name = 'denied' },
     },
   })
-  check('cmd creation trust gate rejects denied workspace', cmd_result, nil)
+  if vim.fn.has('nvim-0.13') == 1 then
+    check('cmd creation trust gate rejects denied workspace', cmd_ok and cmd_result, nil)
+  else
+    check('cmd creation trust gate rejects denied workspace', cmd_ok, false)
+    check(
+      'cmd creation trust gate denial message',
+      tostring(cmd_result):find('refusing to start untrusted project/workspace', 1, true) ~= nil,
+      true
+    )
+  end
   -- Restore the mutable native config so later setup snapshots stay isolated
   vim.lsp.config('netbeans', {
     workspace_folders = { { uri = vim.uri_from_fname(root_proj), name = 'root' } },

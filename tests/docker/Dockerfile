@@ -1,7 +1,7 @@
-# Fresh-user image for manually testing the nb-lsp first-install experience.
+# Fresh-user image for manually testing the netbeans-lsp.nvim first-install experience.
 #
 # Deliberately contains NO JDK, NO NetBeans bundle, NO Maven/Gradle, and NO
-# nb-lsp plugin: those are what a new user installs after starting Neovim.
+# netbeans-lsp.nvim plugin: those are what a new user installs after starting Neovim.
 # It does contain Neovim and a fully synced LazyVim starter, so the manual
 # test starts exactly where a real LazyVim user's Java setup would start.
 # See tests/docker/README.md for the runbook.
@@ -76,7 +76,7 @@ RUN git clone --depth 1 "${LAZYVIM_STARTER_REPO}" "$HOME/.config/nvim" \
  && rm -rf "$HOME/.config/nvim/.git"
 
 # Pre-sync every LazyVim plugin so first launch is exactly an installed
-# LazyVim — nb-lsp is NOT among them, and no Java extra is enabled.
+# LazyVim — netbeans-lsp.nvim is NOT among them, and no Java extra is enabled.
 RUN nvim --headless "+Lazy! sync" +qa
 
 # Mason installs its tools asynchronously and quitting Neovim aborts them,

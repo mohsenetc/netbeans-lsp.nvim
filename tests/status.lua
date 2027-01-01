@@ -300,7 +300,7 @@ check('status indexing failure label', failed_info.indexing.label, 'Failed (1 fa
 progress.client_state(9101).failures = nil
 
 -- Diagnostics counting on project Java buffers.
-local diag_ns = vim.api.nvim_create_namespace('nb-lsp-status-test')
+local diag_ns = vim.api.nvim_create_namespace('netbeans-lsp.nvim-status-test')
 vim.diagnostic.set(diag_ns, gradle_buf, {
   { lnum = 0, col = 0, severity = vim.diagnostic.severity.ERROR, message = 'error one' },
   { lnum = 0, col = 1, severity = vim.diagnostic.severity.ERROR, message = 'error two' },
@@ -396,7 +396,7 @@ check('status.show ui returns info', type(ui_info), 'table')
 check('status.show ui returns text', type(ui_text), 'string')
 check('status.show ui opens window', type(ui_win), 'number')
 check('status.show ui window valid', ui_win and vim.api.nvim_win_is_valid(ui_win), true)
-check('status.show ui buffer filetype', ui_buf and vim.bo[ui_buf].filetype, 'nb-lsp-status')
+check('status.show ui buffer filetype', ui_buf and vim.bo[ui_buf].filetype, 'netbeans-lsp.nvim-status')
 check('status.show ui buffer nomodifiable', ui_buf and vim.bo[ui_buf].modifiable, false)
 local status_lines = ui_buf and vim.api.nvim_buf_get_lines(ui_buf, 0, -1, false) or {}
 check('status.show ui buffer has action row', table.concat(status_lines, '\n'):find('[r] Restart', 1, true) ~= nil, true)
@@ -577,7 +577,7 @@ local function attach_session_for_client(client, root, metadata)
   for key, value in pairs(metadata or {}) do
     session[key] = value
   end
-  client.config._nb_lsp_session = session
+  client.config._netbeans_lsp_session = session
   state.attach_client(client)
   return session
 end
@@ -778,7 +778,7 @@ pending_session.gradle = {
   info = { vendor = 'Temurin', major = 21, version = '21.0.9' },
   source = 'gradle_jdk',
 }
-pending_client.config._nb_lsp_session = pending_session
+pending_client.config._netbeans_lsp_session = pending_session
 write_file(pending_session.messages_log, { 'pending project log' })
 fake_initialized = {}
 fake_pending_netbeans = { pending_client }
@@ -939,7 +939,7 @@ check('refresh panel subject project', subject_info.project.root, action_root)
 check('refresh panel float is focused', vim.api.nvim_get_current_buf(), subject_panel_buf)
 local repeat_cwd_info = commands.status({ ui = true })
 check('repeat status inside panel preserves project', repeat_cwd_info.project.root, action_root)
-check('repeat status inside panel reuses buffer', vim.fn.bufnr('nb-lsp://status'), subject_panel_buf)
+check('repeat status inside panel reuses buffer', vim.fn.bufnr('netbeans-lsp.nvim://status'), subject_panel_buf)
 check('repeat status inside panel reuses window', vim.api.nvim_win_is_valid(subject_panel_win), true)
 check('repeat status inside panel stays focused', vim.api.nvim_get_current_buf(), subject_panel_buf)
 cleared_roots = {}

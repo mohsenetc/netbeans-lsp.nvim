@@ -219,8 +219,8 @@ local function session_for_client(client)
     end
   end
   local cfg = client.config
-  if type(cfg) == 'table' and type(cfg._nb_lsp_session) == 'table' then
-    return cfg._nb_lsp_session
+  if type(cfg) == 'table' and type(cfg._netbeans_lsp_session) == 'table' then
+    return cfg._netbeans_lsp_session
   end
   if type(client.id) == 'number' then
     return state.pending_session(client.id)
@@ -886,12 +886,12 @@ local function close_window(winid)
 end
 
 local function status_buffer()
-  local existing = vim.fn.bufnr('nb-lsp://status')
+  local existing = vim.fn.bufnr('netbeans-lsp.nvim://status')
   if existing > 0 and vim.api.nvim_buf_is_valid(existing) then
     return existing
   end
   local bufnr = vim.api.nvim_create_buf(false, true)
-  pcall(vim.api.nvim_buf_set_name, bufnr, 'nb-lsp://status')
+  pcall(vim.api.nvim_buf_set_name, bufnr, 'netbeans-lsp.nvim://status')
   vim.bo[bufnr].bufhidden = 'wipe'
   vim.bo[bufnr].swapfile = false
   vim.bo[bufnr].buftype = 'nofile'
@@ -943,7 +943,7 @@ end
 local function open_status_window(text, target)
   local bufnr = status_buffer()
   set_status_lines(bufnr, text)
-  vim.bo[bufnr].filetype = 'nb-lsp-status'
+  vim.bo[bufnr].filetype = 'netbeans-lsp.nvim-status'
   local existing_win = vim.fn.win_findbuf(bufnr)[1]
   if existing_win and vim.api.nvim_win_is_valid(existing_win) then
     pcall(vim.api.nvim_set_current_win, existing_win)
@@ -1100,7 +1100,7 @@ function M.open_logs(kind, opts)
   end
   log_seq = log_seq + 1
   local bufnr = vim.api.nvim_create_buf(false, true)
-  pcall(vim.api.nvim_buf_set_name, bufnr, ('nb-lsp-log://%s-%d'):format(kind, log_seq))
+  pcall(vim.api.nvim_buf_set_name, bufnr, ('netbeans-lsp.nvim-log://%s-%d'):format(kind, log_seq))
   vim.bo[bufnr].bufhidden = 'wipe'
   vim.bo[bufnr].swapfile = false
   vim.bo[bufnr].buftype = 'nofile'

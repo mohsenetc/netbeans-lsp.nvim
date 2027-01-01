@@ -52,7 +52,7 @@ local function rendered_winbar_at_width(win, width)
 end
 
 local function click_winbar(minwid, button)
-  _G.nb_lsp_run_panel_winbar_click(minwid, 1, button or 'l', '')
+  _G.netbeans_lsp_run_panel_winbar_click(minwid, 1, button or 'l', '')
 end
 
 local function press(buf, lhs)
@@ -90,9 +90,9 @@ check('normal winbar visible', info.winbar, 1)
 local pos = vim.api.nvim_win_get_position(win)
 check('panel sits at bottom', pos[1] + vim.api.nvim_win_get_height(win) + info.status_height, vim.o.lines - vim.o.cmdheight)
 local raw_winbar = vim.wo[win].winbar
-contains('winbar uses click handler for minimize', raw_winbar, '%1@v:lua.nb_lsp_run_panel_winbar_click@[-]%X')
-contains('winbar uses click handler for close', raw_winbar, '%2@v:lua.nb_lsp_run_panel_winbar_click@[x]%X')
-contains('winbar uses click handler for stop', raw_winbar, '%3@v:lua.nb_lsp_run_panel_winbar_click@[■ Stop]%X')
+contains('winbar uses click handler for minimize', raw_winbar, '%1@v:lua.netbeans_lsp_run_panel_winbar_click@[-]%X')
+contains('winbar uses click handler for close', raw_winbar, '%2@v:lua.netbeans_lsp_run_panel_winbar_click@[x]%X')
+contains('winbar uses click handler for stop', raw_winbar, '%3@v:lua.netbeans_lsp_run_panel_winbar_click@[■ Stop]%X')
 local winbar_text = rendered_winbar(win)
 contains('rendered winbar has minimize control', winbar_text, '[-]')
 contains('rendered winbar has close control', winbar_text, '[x]')

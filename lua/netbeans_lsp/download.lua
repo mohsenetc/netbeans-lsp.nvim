@@ -404,7 +404,7 @@ local function wrap_curl_command(cmd, part_path)
     '/bin/sh',
     '-c',
     CURL_WATCH_SCRIPT,
-    'nb-lsp-curl',
+    'netbeans-lsp.nvim-curl',
     tostring(uv.os_getpid()),
     pidfile,
   }

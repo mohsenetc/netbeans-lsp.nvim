@@ -389,7 +389,7 @@ function M.resolve_runtime(cfg, root, opts)
     resolution.error = 'could not determine Java version for Gradle JDK at ' .. home
     return attach_gradle_metadata(resolution, root)
   end
-  local id = hint_id or ('nb_lsp_jdk_' .. (tostring(info.spec_version or info.major):gsub('[^%w]', '_')))
+  local id = hint_id or ('netbeans_lsp_jdk_' .. (tostring(info.spec_version or info.major):gsub('[^%w]', '_')))
   resolution.home = home
   resolution.jdk_home = home
   resolution.info = info
@@ -461,7 +461,7 @@ function M.prepare(session, root, gradle_jdk)
   end
   local id = resolution.platform_id
     or resolution.hint_id
-    or ('nb_lsp_jdk_' .. (tostring(info.spec_version or info.major):gsub('[^%w]', '_')))
+    or ('netbeans_lsp_jdk_' .. (tostring(info.spec_version or info.major):gsub('[^%w]', '_')))
   local display_name = resolution.display_name
     or ('Gradle JDK %s (%s)'):format(tostring(info.spec_version or info.major), info.vendor or 'JDK')
   resolution.platform_id = id

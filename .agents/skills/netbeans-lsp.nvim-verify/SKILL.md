@@ -1,9 +1,9 @@
 ---
-name: nb-lsp-verify
-description: Verify nb-lsp using real NetBeans and Neovim sessions, reproduce Java import and Lombok diagnostics, and check navigation, cache behavior, and server shutdown.
+name: netbeans-lsp.nvim-verify
+description: Verify netbeans-lsp.nvim using real NetBeans and Neovim sessions, reproduce Java import and Lombok diagnostics, and check navigation, cache behavior, and server shutdown.
 ---
 
-# Verify nb-lsp
+# Verify netbeans-lsp.nvim
 
 Start with a disposable project and isolated Neovim state. Record the Neovim, NetBeans bundle, and JDK versions. Use the actual project only when it is relevant and the user has authorized the check.
 

@@ -67,7 +67,7 @@ local data_env_root = vim.fs.joinpath(tmp, 'xdg-data')
 vim.env.XDG_DATA_HOME = data_env_root
 local data_paths = state.ensure_data_dirs()
 check('data dir honours XDG_DATA_HOME', vim.startswith(data_paths.root, data_env_root), true)
-check('managed netbeans dir under data root', data_paths.netbeans, data_env_root .. '/nvim/nb-lsp/netbeans')
+check('managed netbeans dir under data root', data_paths.netbeans, data_env_root .. '/nvim/netbeans-lsp.nvim/netbeans')
 check('managed downloads dir created', vim.fn.isdirectory(data_paths.downloads), 1)
 check('managed locks dir created', vim.fn.isdirectory(data_paths.locks), 1)
 check('managed jdks dir created', vim.fn.isdirectory(data_paths.jdks), 1)
@@ -1011,7 +1011,7 @@ end
 do
 local data_env_err = vim.fs.joinpath(tmp, 'xdg-data-async-error')
 vim.env.XDG_DATA_HOME = data_env_err
-local err_root = vim.fs.joinpath(data_env_err, 'nvim', 'nb-lsp')
+local err_root = vim.fs.joinpath(data_env_err, 'nvim', 'netbeans-lsp.nvim')
 vim.fn.mkdir(err_root, 'p')
 write_file(vim.fs.joinpath(err_root, 'downloads'), { 'not a directory' })
 local err_cfg = {
@@ -1137,7 +1137,7 @@ vim.env.XDG_DATA_HOME = data_env2
 vim.env.NETBEANS_LSP = nil
 -- hide nbcode from PATH in case a real installation exists on this machine
 vim.env.PATH = (vim.fs.dirname(vim.v.progpath) or '/usr/bin') .. ':/usr/bin:/bin:/usr/sbin:/sbin'
-local setup_downloads = vim.fs.joinpath(data_env2, 'nvim', 'nb-lsp', 'downloads')
+local setup_downloads = vim.fs.joinpath(data_env2, 'nvim', 'netbeans-lsp.nvim', 'downloads')
 vim.fn.mkdir(setup_downloads, 'p')
 local setup_archive = vim.fs.joinpath(setup_downloads, 'fake.vsix')
 local setup_fd = io.open(setup_archive, 'wb')
@@ -1160,15 +1160,15 @@ check('setup auto-install launcher source', plugin.config.launcher_source, 'mana
 check(
   'setup auto-install launcher path',
   plugin.config.launcher,
-  vim.fs.joinpath(data_env2, 'nvim', 'nb-lsp', 'netbeans', '32.0.1', 'bin', 'nbcode')
+  vim.fs.joinpath(data_env2, 'nvim', 'netbeans-lsp.nvim', 'netbeans', '32.0.1', 'bin', 'nbcode')
 )
 check('setup auto-install registers lsp config', vim.lsp.config['netbeans'] ~= nil, true)
 
 -- :NbInstall after auto_install=false enables the runtime and clears setup_error
 local data_env4 = vim.fs.joinpath(tmp, 'xdg-data-command-install')
 vim.env.XDG_DATA_HOME = data_env4
-vim.fn.mkdir(vim.fs.joinpath(data_env4, 'nvim', 'nb-lsp', 'downloads'), 'p')
-local command_archive = vim.fs.joinpath(data_env4, 'nvim', 'nb-lsp', 'downloads', 'fake.vsix')
+vim.fn.mkdir(vim.fs.joinpath(data_env4, 'nvim', 'netbeans-lsp.nvim', 'downloads'), 'p')
+local command_archive = vim.fs.joinpath(data_env4, 'nvim', 'netbeans-lsp.nvim', 'downloads', 'fake.vsix')
 local command_fd = io.open(command_archive, 'wb')
 command_fd:write(fixture_binary)
 command_fd:close()
@@ -1185,7 +1185,7 @@ check('NbInstall selects managed launcher', plugin.config.launcher_managed, true
 check(
   'NbInstall selects managed launcher path',
   plugin.config.launcher,
-  vim.fs.joinpath(data_env4, 'nvim', 'nb-lsp', 'netbeans', '32.0.1', 'bin', 'nbcode')
+  vim.fs.joinpath(data_env4, 'nvim', 'netbeans-lsp.nvim', 'netbeans', '32.0.1', 'bin', 'nbcode')
 )
 check('NbInstall registers lsp config', vim.lsp.config['netbeans'] ~= nil, true)
 vim.env.XDG_DATA_HOME = data_env2
@@ -1299,7 +1299,7 @@ local function run_setup_async_generation_tests()
   check(
     'repeat pending setup launcher path',
     plugin.config.launcher,
-    vim.fs.joinpath(data_env_gen2, 'nvim', 'nb-lsp', 'netbeans', '32.0.1', 'bin', 'nbcode')
+    vim.fs.joinpath(data_env_gen2, 'nvim', 'netbeans-lsp.nvim', 'netbeans', '32.0.1', 'bin', 'nbcode')
   )
   check('repeat pending setup used one transfer', count_transfers(log2), 1)
 
@@ -1375,7 +1375,7 @@ local function run_setup_async_generation_tests()
       sha512 = fixture_checksum,
     },
   }
-  local old_parts = vim.fn.globpath(vim.fs.joinpath(data_env_kill, 'nvim', 'nb-lsp', 'downloads'), '*.part-*', false, true)
+  local old_parts = vim.fn.globpath(vim.fs.joinpath(data_env_kill, 'nvim', 'netbeans-lsp.nvim', 'downloads'), '*.part-*', false, true)
   local orphan_parts = {}
   for _, path in ipairs(old_parts) do
     if not path:match('%.pid$') then
@@ -1414,7 +1414,7 @@ local function run_setup_async_generation_tests()
     1
   )
   check('recovery used a partial path', recovery_part_path ~= nil, true)
-  check('recovery can download again', vim.fn.isdirectory(data_env_kill .. '/nvim/nb-lsp/netbeans/2.2.6-kill'), 1)
+  check('recovery can download again', vim.fn.isdirectory(data_env_kill .. '/nvim/netbeans-lsp.nvim/netbeans/2.2.6-kill'), 1)
 
   vim.env.FAKE_CURL_LOG = nil
   vim.env.FAKE_CURL_LENGTH = nil
@@ -1467,7 +1467,7 @@ local function run_broken_selection_and_delayed_cancel_tests()
   check(
     'broken selection resolves pinned launcher',
     plugin.config and plugin.config.launcher,
-    vim.fs.joinpath(data_env_broken, 'nvim', 'nb-lsp', 'netbeans', '32.0.1', 'bin', 'nbcode')
+    vim.fs.joinpath(data_env_broken, 'nvim', 'netbeans-lsp.nvim', 'netbeans', '32.0.1', 'bin', 'nbcode')
   )
   check('broken selection reconciled in manifest', manifest.load().netbeans.current, '32.0.1')
   check('broken selection setup not pending', plugin.config and plugin.config.setup_pending, nil)
@@ -1613,7 +1613,7 @@ local function run_broken_selection_and_delayed_cancel_tests()
   local old_delayed_data = vim.env.XDG_DATA_HOME
   vim.env.XDG_DATA_HOME = data_env_delayed
   state.ensure_data_dirs()
-  local downloads_delayed = vim.fs.joinpath(data_env_delayed, 'nvim', 'nb-lsp', 'downloads')
+  local downloads_delayed = vim.fs.joinpath(data_env_delayed, 'nvim', 'netbeans-lsp.nvim', 'downloads')
   local trigger = vim.fs.joinpath(tmp, 'delayed-cancel-trigger')
   local ack = vim.fs.joinpath(tmp, 'delayed-cancel-ack')
   local delayed_worker = vim.fs.joinpath(tmp, 'delayed_cancel_worker.lua')

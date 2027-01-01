@@ -104,7 +104,7 @@ if [ "${NB_BENCH_SELFTEST:-}" = "1" ]; then
 
   # Validation regression: a complete log passes; a partial second repeat
   # (only startup_ms), a wrong editing count, and a negative value fail.
-  selftest_dir="$(mktemp -d "${TMPDIR:-/tmp}/nb-lsp-bench-selftest.XXXXXX")"
+  selftest_dir="$(mktemp -d "${TMPDIR:-/tmp}/netbeans-lsp.nvim-bench-selftest.XXXXXX")"
   trap 'rm -rf "$selftest_dir"' EXIT
   good="$selftest_dir/good.log"
   {
@@ -161,12 +161,12 @@ case "$REPEATS" in ''|*[!0-9]*) echo "FAIL benchmark: NB_BENCH_REPEATS must be a
 
 OUT="${NB_BENCH_OUT:-}"
 if [ -z "$OUT" ]; then
-  OUT="$(mktemp -d "${TMPDIR:-/tmp}/nb-lsp-bench.XXXXXX")"
+  OUT="$(mktemp -d "${TMPDIR:-/tmp}/netbeans-lsp.nvim-bench.XXXXXX")"
 fi
 mkdir -p "$OUT"
 RAW="$OUT/raw.tsv"
 : > "$RAW"
-RUNS="$(mktemp -d "${TMPDIR:-/tmp}/nb-lsp-bench-runs.XXXXXX")"
+RUNS="$(mktemp -d "${TMPDIR:-/tmp}/netbeans-lsp.nvim-bench-runs.XXXXXX")"
 cleanup() {
   if [ "${NB_BENCH_KEEP:-}" != "1" ]; then
     rm -rf "$RUNS"

@@ -1,4 +1,4 @@
-# nb-lsp Cheat Sheet
+# netbeans-lsp.nvim Cheat Sheet
 
 Quick reference for using NetBeans Java LSP in Neovim/LazyVim: commands, default
 keymaps, running/debugging Java, tests, refactoring, caches, and troubleshooting.
@@ -17,7 +17,7 @@ Run **`:NbSetup`** to edit the checklist. Use **j/k** or arrows to move, **Space
 **Plain Neovim**
 
 ```lua
-vim.opt.runtimepath:prepend("/absolute/path/to/nb-lsp")
+vim.opt.runtimepath:prepend("/absolute/path/to/netbeans-lsp.nvim")
 require("netbeans_lsp").setup({
   launcher = vim.fn.expand("~/.local/share/netbeans-lsp/extension/nbcode/bin/nbcode"),
   -- jdk_home = "/path/to/jdk-21",    -- server runtime JDK (21+)
@@ -29,7 +29,7 @@ require("netbeans_lsp").setup({
 **LazyVim** (`lua/plugins/netbeans.lua`, disable LazyVim's Java extra first)
 
 ```lua
-return dofile(vim.fn.expand("~/path/to/nb-lsp/lazyvim.lua"))({
+return dofile(vim.fn.expand("~/path/to/netbeans-lsp.nvim/lazyvim.lua"))({
   profile = "full", -- or "core"
 })
 ```
@@ -38,7 +38,7 @@ return dofile(vim.fn.expand("~/path/to/nb-lsp/lazyvim.lua"))({
 
 ```lua
 return {
-  dir = "/absolute/path/to/nb-lsp",
+  dir = "/absolute/path/to/netbeans-lsp.nvim",
   name = "netbeans-lsp.nvim",
   lazy = false,
   main = "netbeans_lsp",
@@ -49,7 +49,21 @@ return {
 No manual NetBeans download needed: `setup()` finds `launcher`, `NETBEANS_LSP`,
 or `nbcode` on `PATH`, and otherwise downloads the pinned NetBeans bundle, a
 server JDK 21+, and (full profile) managed Apache Maven into
-`stdpath("data")/nb-lsp/`. Set `auto_install = false` to disable downloads.
+`stdpath("data")/netbeans-lsp.nvim/`. Set `auto_install = false` to disable downloads.
+
+**Upgrading from earlier releases:** saved preferences (`setup-<profile>.json`), trust
+(`trust.json`), and `manifest.json` under `stdpath("data")/nb-lsp` are migrated
+once, file by file, into `stdpath("data")/netbeans-lsp.nvim` without
+overwriting newer files or deleting legacy files; completed/pre-existing files
+are not re-imported after deletion/reset, and failed files retry later. Trust
+migration fails closed: an unreadable legacy trust file or failed trust
+destination publication leaves trust unset and prompts for a fresh decision
+rather than re-importing old trust. Session logs and index caches under
+`stdpath("cache")/nb-lsp` are not migrated; the new cache path starts fresh and
+indexes rebuild. Keep the legacy data directory while managed components
+remain referenced by the migrated manifest; `:NbInstall` reuses valid
+recorded installations and does not relocate them. `require("netbeans_lsp").setup(opts)`,
+`NETBEANS_LSP`, and `NB_LSP_*` environment names are unchanged.
 
 ---
 
@@ -64,7 +78,7 @@ server JDK 21+, and (full profile) managed Apache Maven into
 | `:NbUpdate rollback` / `:NbRollback` | Switch back to the previous NetBeans version |
 | `:NbRepair[!]` | Verify/repair the managed installation using backups or cached archive |
 | `:NbCancel` | Cancel a background installation/download (keeps `.part` for resume) |
-| `:checkhealth nb-lsp` | Show launcher, NetBeans version, JDK, Gradle runtime, logs, cache state |
+| `:checkhealth netbeans-lsp.nvim` | Show launcher, NetBeans version, JDK, Gradle runtime, logs, cache state |
 
 ### Server lifecycle / caches
 
@@ -84,7 +98,7 @@ server JDK 21+, and (full profile) managed Apache Maven into
 | `:NbUntrust [path]` | Mark a project as untrusted |
 
 Trust is prompted once per unfamiliar project; decisions are stored in
-`stdpath("data")/nb-lsp/trust.json` outside the repository. Headless sessions
+`stdpath("data")/netbeans-lsp.nvim/trust.json` outside the repository. Headless sessions
 never auto-trust, so use `:NbTrust` there.
 
 ### Run / debug / test (requires `nvim-dap` + `dap` feature; full profile default)
@@ -94,7 +108,7 @@ never auto-trust, so use `:NbTrust` there.
 | `:NbRun [MainClass] [args...]` | Incremental compile, resolve runtime classpath, stream into Run panel, run main class (no debug; direct Java on dual Maven+Gradle roots) |
 | `:NbDebug [MainClass] [args...]` | Compile and launch main class under the debugger with live Run panel output |
 | `:NbRunLog` | Reopen hidden Run panel or restore it from the one-line minimized state (reuses window/run, keeps focus) |
-| `:NbRunStop [run id]` / `:NbStop [run id]` | Stop the selected nb-lsp main launch (direct Java or ordinary `java+` DAP main), or that explicit numeric panel run id; same scoped action as `[■ Stop]` and `Shift+F5`; unrelated sessions untouched |
+| `:NbRunStop [run id]` / `:NbStop [run id]` | Stop the selected netbeans-lsp.nvim main launch (direct Java or ordinary `java+` DAP main), or that explicit numeric panel run id; same scoped action as `[■ Stop]` and `Shift+F5`; unrelated sessions untouched |
 | `:NbTest [Class[#method]]` | Run one JUnit test class/method via Maven Surefire / Gradle Test |
 | `:NbDebugTest [Class[#method]]` | Debug one JUnit test (needs `junit-platform-console` on test classpath) |
 
@@ -131,7 +145,7 @@ refactorings (Move, Change Method Parameters) are not supported yet.
 
 ---
 
-## 3. Default keymaps (registered by nb-lsp)
+## 3. Default keymaps (registered by netbeans-lsp.nvim)
 
 ### Maven (`full` profile, needs `maven.nvim` + `nui.nvim`)
 
@@ -202,7 +216,7 @@ Or disable all default build shortcuts with `shortcuts = false` (or
 
 ## 4. Debugging Java (nvim-dap)
 
-nb-lsp uses the NetBeans bundle's embedded `java+` debug adapter (same process
+netbeans-lsp.nvim uses the NetBeans bundle's embedded `java+` debug adapter (same process
 as the language server, socket transport). Select **Preset debug shortcuts** in `:NbSetup` or set
 `dap = { enabled = true, preset = true }`. Existing mappings are preserved and
 conflicts are reported. The preset applies in normal mode in Java buffers and
@@ -302,7 +316,7 @@ terminal intercepts it or a user mapping owns `<S-F5>`, use `:NbStop` /
   `:NbRunStop [run id]` / `:NbStop [run id]` (terminal fallback command; the
   optional numeric run id stops that panel run). The action does not reopen or
   restore the panel, steal source focus, or clear retained logs.
-- Scope is the selected nb-lsp main launch only: direct Java from dual
+- Scope is the selected netbeans-lsp.nvim main launch only: direct Java from dual
   Maven+Gradle roots and ordinary `java+` DAP main launches on single-build
   Maven/Gradle roots. Other panel runs, other direct launches, and unrelated
   nvim-dap sessions are untouched; selection never defaults through global
@@ -367,14 +381,14 @@ debug adapter to launch (which could pick Gradle and fail in `processAot`/
 
 ## 5. Standard Java LSP features (native Neovim)
 
-nb-lsp attaches NetBeans as a normal Neovim LSP client named `netbeans`, so
+netbeans-lsp.nvim attaches NetBeans as a normal Neovim LSP client named `netbeans`, so
 completion, hover, diagnostics, workspace symbols, code actions, rename, etc.
 use Neovim's built-in LSP behavior. The plugin does **not** claim these
 mappings; add them in `LspAttach` (LazyVim already provides equivalents):
 
 ```lua
 vim.api.nvim_create_autocmd("LspAttach", {
-  group = vim.api.nvim_create_augroup("nb-lsp-user-keys", { clear = true }),
+  group = vim.api.nvim_create_augroup("netbeans-lsp.nvim-user-keys", { clear = true }),
   callback = function(event)
     local map = function(mode, lhs, rhs, desc)
       vim.keymap.set(mode, lhs, rhs, { buffer = event.buf, desc = desc })
@@ -447,22 +461,25 @@ Independent settings (never changes global `JAVA_HOME` or project files):
 | Maven executable | `maven.executable` | Precedence: explicit → `mvnw` → `MAVEN_HOME`/`M2_HOME` → `mvn` on PATH → managed Maven 3.9.11 |
 | Gradle executable | (automatic) | Precedence: project `gradlew` → `GRADLE_HOME` → `gradle` on PATH |
 
-Inspect resolved values with `:NbStatus` or `:checkhealth nb-lsp`.
+Inspect resolved values with `:NbStatus` or `:checkhealth netbeans-lsp.nvim`.
 
 ---
 
 ## 8. Logs, caches, and files on disk
 
-- Session logs: `stdpath("cache")/nb-lsp/sessions/<project>-<hash>-<pid>-<n>/`
+- Session logs: `stdpath("cache")/netbeans-lsp.nvim/sessions/<project>-<hash>-<pid>-<n>/`
   - `userdir/var/log/messages.log` — NetBeans server log
   - `logs/server-stderr.log` — launcher/JVM stderr
   - `logs/server-output.log` — Maven/import console output
 - Persistent index caches:
-  `stdpath("cache")/nb-lsp/projects/<project>-<hash>/` (per-project lock,
+  `stdpath("cache")/netbeans-lsp.nvim/projects/<project>-<hash>/` (per-project lock,
   metadata, `cache-<generation>/`). Reused on sequential launches; a concurrent
   second session gets an isolated per-session cache.
-- Managed installs: `stdpath("data")/nb-lsp/` (`netbeans/`, `jdks/`,
-  `maven/`, `downloads/`, `locks/`, `manifest.json`, `trust.json`).
+- Managed installs: `stdpath("data")/netbeans-lsp.nvim/` (`netbeans/`, `jdks/`,
+  `maven/`, `downloads/`, `locks/`, `manifest.json`, `setup-<profile>.json`,
+  `trust.json`). Legacy `stdpath("data")/nb-lsp` files stay untouched after
+  one-time migration; legacy `stdpath("cache")/nb-lsp` sessions/caches are not
+  migrated and the new cache starts fresh.
 - Cache auto-invalidates when build/dependency files or NetBeans version change,
   or after unclean exits; use `:NbReload` to force a rebuild.
 
@@ -512,6 +529,7 @@ Other options: `netbeans = { version, url, sha512 }`,
 | Symptom | Fix |
 |---|---|
 | Nothing starts / "not trusted" | `:NbTrust`, or pick trust in the prompt; check `:NbStatus` |
+| Trust prompt returns after upgrade | Expected fail-closed migration if legacy trust was unreadable or its destination could not be published; review the project and make a fresh `:NbTrust` decision |
 | Server/import errors | `:NbLogs messages`, `:NbLogs stderr`, `:NbLogs output` |
 | Stale classes/symbols after build-file change | Save build file → accept reload prompt, or `:NbReload` |
 | Index looks corrupt/stuck | `:NbReload` (rebuild) or `:NbClearCache [all]` |
@@ -522,12 +540,12 @@ Other options: `netbeans = { version, url, sha512 }`,
 | F5/Shift+F5 does nothing / panel never appears | Trust the project (`:NbTrust`); ensure `dap.enabled` and `dap.preset = true`; existing mappings are preserved (see `:map <F5>` / `:map <S-F5>`) |
 | Shift+F5 not delivered / mapping conflict | Use the terminal fallback `:NbRunStop` / `:NbStop` or click `[■ Stop]`; existing `<S-F5>` mappings are preserved and reported as skipped |
 | Closed Run panel is not visible after logs/exit | Expected; panels stay hidden until a new launch or `:NbRunLog` |
-| Need to stop a running app | Click `[■ Stop]` (expanded/minimized panel), press `Shift+F5` in the panel or Java preset buffer (works with hidden/minimized panel, keeps focus/logs/state), or run `:NbRunStop [run id]` / `:NbStop [run id]`. Scoped to the selected nb-lsp main run (direct dual-build or ordinary `java+` main); other runs/unrelated sessions untouched; closing/minimizing never stops the app |
+| Need to stop a running app | Click `[■ Stop]` (expanded/minimized panel), press `Shift+F5` in the panel or Java preset buffer (works with hidden/minimized panel, keeps focus/logs/state), or run `:NbRunStop [run id]` / `:NbStop [run id]`. Scoped to the selected netbeans-lsp.nvim main run (direct dual-build or ordinary `java+` main); other runs/unrelated sessions untouched; closing/minimizing never stops the app |
 | Stop reports `stop failed` / `stop unconfirmed` | Adapter rejected/timed out the disconnect or the session closed before confirmation; the app may still be running and no termination is claimed. If the run remains active after a fallback failure, retry; otherwise inspect the panel log/error notification |
 | Dual-build project picks Gradle/`processAot` fails | Main F5/NbRun/NbDebug on a root with `pom.xml` + Gradle markers uses Maven compile/runtime classpath + direct Java/JDWP; tests/single-build projects stay on standard paths |
 | `:NbDebugTest` complains about Console Launcher | Add `org.junit.platform:junit-platform-console` test dependency |
 | Go-to-definition into library does nothing | Install `unzip`; ensure source jar/`src.zip` exists (no decompiler) |
-| Wrong JDK for Gradle/Maven | Set `gradle_jdk`/`maven_jdk`; verify with `:checkhealth nb-lsp` |
+| Wrong JDK for Gradle/Maven | Set `gradle_jdk`/`maven_jdk`; verify with `:checkhealth netbeans-lsp.nvim` |
 
 Programmatic/status helpers:
 `require("netbeans_lsp.status").collect()` / `.render()`,

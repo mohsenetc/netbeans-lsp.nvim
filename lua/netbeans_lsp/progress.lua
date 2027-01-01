@@ -291,7 +291,7 @@ local function paint(st, text, percent, status)
   local opts = {
     id = st.msg_id,
     kind = 'progress',
-    source = 'nb-lsp',
+    source = 'netbeans-lsp.nvim',
     title = TITLE,
     status = status or 'running',
   }
@@ -319,14 +319,14 @@ finish_line = function(st, text, clear)
     pcall(vim.api.nvim_echo, { { '' } }, false, {
       id = st.msg_id,
       kind = 'progress',
-      source = 'nb-lsp',
+      source = 'netbeans-lsp.nvim',
       status = 'success',
     })
   elseif text then
     pcall(vim.api.nvim_echo, { { fit(text, (vim.v.echospace or vim.o.columns or 80) - 2) } }, false, {
       id = st.msg_id,
       kind = 'progress',
-      source = 'nb-lsp',
+      source = 'netbeans-lsp.nvim',
       title = TITLE,
       status = 'success',
     })
@@ -348,7 +348,7 @@ function M.install_progress(text, percent)
   local opts = {
     id = install_msg_id,
     kind = 'progress',
-    source = 'nb-lsp',
+    source = 'netbeans-lsp.nvim',
     title = TITLE,
     status = 'running',
   }
@@ -369,7 +369,7 @@ function M.finish_install_progress(text, level)
     pcall(vim.api.nvim_echo, { { '' } }, false, {
       id = install_msg_id,
       kind = 'progress',
-      source = 'nb-lsp',
+      source = 'netbeans-lsp.nvim',
       status = 'success',
     })
   end
@@ -560,7 +560,7 @@ local function schedule_failure_report(client_id, st, out)
         (out.name or 'Import') .. ' failed:',
         table.concat(details, '\n'),
         'Full output: ' .. log_path,
-        'Run :checkhealth nb-lsp for setup details.',
+        'Run :checkhealth netbeans-lsp.nvim for setup details.',
       }, '\n')
       st.failures = st.failures or {}
       st.failures[#st.failures + 1] = { name = out.name, lines = details, log = log_path, at = now_ms() }

@@ -2591,7 +2591,15 @@ local function test_managed_maven_install()
   check('managed Maven fixture archive created', tar.code, 0)
   local sha512 = download.compute_checksum(archive, 'sha512')
   check('managed Maven fixture checksum computed', sha512 and #sha512, 128)
-  vim.env.PATH = '/usr/bin:/bin'
+  -- Keep the real archive tools available without finding a system Maven.
+  local tools_dir = touch_dir(vim.fs.joinpath(tmp, 'managed-maven-tools'))
+  for _, name in ipairs({ 'tar', 'gzip', 'shasum', 'sha512sum', 'openssl', 'perl' }) do
+    local executable = vim.fn.exepath(name)
+    if executable ~= '' then
+      assert(vim.uv.fs_symlink(executable, vim.fs.joinpath(tools_dir, name)))
+    end
+  end
+  vim.env.PATH = tools_dir
 
   local paths = state.ensure_data_dirs()
   local cached = vim.fs.joinpath(paths.downloads, 'apache-maven-3.9.11-test-bin.tar.gz')
