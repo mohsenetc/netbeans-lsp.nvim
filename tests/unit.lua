@@ -1,4 +1,4 @@
---- Self-contained unit checks for nb-lsp modules.
+--- Self-contained unit checks for netbeans-lsp.nvim modules.
 --- Run with:
 ---   nvim --headless -u NONE --cmd 'set rtp^=.' -l tests/unit.lua
 
@@ -180,17 +180,17 @@ local session = new_session()
 local resolution = gradle.prepare(session, project, fake_jdk)
 check('gradle prepare no error', resolution.error, nil)
 check('gradle prepare effective', resolution.effective, 'gradle_jdk')
-check('gradle prepare platform id', resolution.platform_id, 'nb_lsp_jdk_17')
-local platform_file = session.userdir .. '/config/Services/Platforms/org-netbeans-api-java-Platform/nb_lsp_jdk_17.xml'
+check('gradle prepare platform id', resolution.platform_id, 'netbeans_lsp_jdk_17')
+local platform_file = session.userdir .. '/config/Services/Platforms/org-netbeans-api-java-Platform/netbeans_lsp_jdk_17.xml'
 check('platform definition written', vim.fn.filereadable(platform_file), 1)
 if vim.fn.filereadable(platform_file) == 1 then
   local xml = table.concat(vim.fn.readfile(platform_file), '\n')
-  check('platform xml ant name', xml:find('platform.ant.name" value="nb_lsp_jdk_17"', 1, true) ~= nil, true)
+  check('platform xml ant name', xml:find('platform.ant.name" value="netbeans_lsp_jdk_17"', 1, true) ~= nil, true)
   check('platform xml spec property', xml:find('java.specification.version" value="17"', 1, true) ~= nil, true)
   check('platform xml jdkhome', xml:find('file://', 1, true) ~= nil, true)
 end
 local prefs = gradle.read_properties(session.userdir .. '/config/Preferences/org/netbeans/modules/gradle.properties')
-check('gradle preference written', prefs.javaRuntimeId, 'nb_lsp_jdk_17')
+check('gradle preference written', prefs.javaRuntimeId, 'netbeans_lsp_jdk_17')
 
 local hinted = fixture('gradle-hinted', {
   ['settings.gradle'] = { '' },
@@ -243,7 +243,7 @@ local ok_write = gradle.prepare(bad_session, function_jdk, fake_jdk)
 check('prepare overwrites preference cleanly', ok_write.error, nil)
 local pref_lines = table.concat(vim.fn.readfile(pref_path), '\n')
 check('preference keeps existing keys', pref_lines:find('someOtherSetting=true', 1, true) ~= nil, true)
-check('preference contains javaRuntimeId', pref_lines:find('javaRuntimeId=nb_lsp_jdk_17', 1, true) ~= nil, true)
+check('preference contains javaRuntimeId', pref_lines:find('javaRuntimeId=netbeans_lsp_jdk_17', 1, true) ~= nil, true)
 
 -- State: unique session records, binding, retries, cmd_cwd-only launches ------
 
@@ -261,7 +261,7 @@ local bound_a = state.attach_client({ id = 5201, config = state_cfg_a })
 local bound_b = state.attach_client({ id = 5202, config = state_cfg_b })
 check('first launch binds its own record', bound_a.dir, launch_a.dir)
 check('second launch binds its own record', bound_b.dir, launch_b.dir)
-check('launch binding is consumed', state_cfg_a._nb_lsp_session, nil)
+check('launch binding is consumed', state_cfg_a._netbeans_lsp_session, nil)
 
 local failed_cfg = {}
 local failed_launch = state.new_launch(tmp .. '/same-root', failed_cfg)
@@ -1028,6 +1028,25 @@ if vim.fn.filereadable(refactoring_script) == 1 then
   check('refactoring regression process', refactoring_result.code, 0)
   if refactoring_result.code ~= 0 then
     io.stdout:write(refactoring_result.stdout or '', refactoring_result.stderr or '')
+  end
+end
+
+-- Rename migration, runtime paths, and dotted checkhealth discovery checks.
+local rename_script = vim.fs.joinpath(repo_root, 'tests', 'rename_compat.lua')
+if vim.fn.filereadable(rename_script) == 1 then
+  local rename_result = vim.system({
+    vim.v.progpath,
+    '--headless',
+    '-u',
+    'NONE',
+    '--cmd',
+    'set rtp^=' .. repo_root,
+    '-l',
+    rename_script,
+  }, { text = true }):wait()
+  check('rename compatibility regression process', rename_result.code, 0)
+  if rename_result.code ~= 0 then
+    io.stdout:write(rename_result.stdout or '', rename_result.stderr or '')
   end
 end
 

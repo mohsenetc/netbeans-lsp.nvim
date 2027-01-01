@@ -6,6 +6,8 @@
 --- per-process launch counter; the record is bound to the LSP config table in
 --- `cmd` and consumed by the matching client in `on_init`.
 
+local legacy = require('netbeans_lsp.legacy')
+
 local M = {}
 
 --- @type table<integer, table>
@@ -13,7 +15,7 @@ local sessions_by_client = {}
 local launch_seq = 0
 
 local function base_dir()
-  local dir = vim.fs.joinpath(vim.fn.stdpath('cache'), 'nb-lsp')
+  local dir = vim.fs.joinpath(vim.fn.stdpath('cache'), legacy.CACHE_DIR_NAME)
   vim.fn.mkdir(dir, 'p')
   return dir
 end
@@ -28,7 +30,8 @@ end
 --- manifest). Honours `stdpath("data")` / XDG_DATA_HOME.
 --- @return string
 function M.data_base()
-  return vim.fs.joinpath(vim.fn.stdpath('data'), 'nb-lsp')
+  legacy.migrate_data()
+  return vim.fs.joinpath(vim.fn.stdpath('data'), legacy.DATA_DIR_NAME)
 end
 
 --- Proposed durable directory layout:
@@ -108,6 +111,7 @@ function M.session_paths(root)
     launch_seq = sequence,
     userdir = userdir,
     logs_dir = logs,
+    pid_file = vim.fs.joinpath(dir, 'server.pid'),
     stderr_log = vim.fs.joinpath(logs, 'server-stderr.log'),
     output_log = vim.fs.joinpath(logs, 'server-output.log'),
     messages_log = vim.fs.joinpath(userdir, 'var', 'log', 'messages.log'),
@@ -125,7 +129,7 @@ function M.new_launch(root, config)
   local session = M.session_paths(root)
   session.created_at = vim.uv.now()
   if type(config) == 'table' then
-    config._nb_lsp_session = session
+    config._netbeans_lsp_session = session
   end
   return session
 end
@@ -135,9 +139,9 @@ end
 --- @return table
 function M.attach_client(client)
   local config = client.config or {}
-  local session = config._nb_lsp_session
+  local session = config._netbeans_lsp_session
   if session then
-    config._nb_lsp_session = nil
+    config._netbeans_lsp_session = nil
   else
     session = M.session_paths(config.root_dir or config.cmd_cwd)
   end
@@ -167,8 +171,8 @@ function M.pending_session(client_id)
   end
   local ok, client = pcall(vim.lsp.get_client_by_id, client_id)
   local cfg = ok and client and client.config
-  if type(cfg) == 'table' and type(cfg._nb_lsp_session) == 'table' then
-    return cfg._nb_lsp_session
+  if type(cfg) == 'table' and type(cfg._netbeans_lsp_session) == 'table' then
+    return cfg._netbeans_lsp_session
   end
   return nil
 end
@@ -291,6 +295,7 @@ function M.paths_from_dir(dir)
     dir = dir,
     userdir = userdir,
     logs_dir = logs,
+    pid_file = vim.fs.joinpath(dir, 'server.pid'),
     stderr_log = vim.fs.joinpath(logs, 'server-stderr.log'),
     output_log = vim.fs.joinpath(logs, 'server-output.log'),
     messages_log = vim.fs.joinpath(userdir, 'var', 'log', 'messages.log'),

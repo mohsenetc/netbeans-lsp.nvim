@@ -448,8 +448,25 @@ M.wizard_fields = {
   { 'dap', 'ui', 'Debug UI (nvim-dap-ui)' },
 }
 
+local legacy_module
+local function load_legacy()
+  if legacy_module then
+    return legacy_module
+  end
+  local ok, mod = pcall(require, 'netbeans_lsp.legacy')
+  if not ok then
+    local source = debug.getinfo(1, 'S').source:sub(2)
+    local dir = vim.fs.dirname(vim.fs.normalize(vim.fn.fnamemodify(source, ':p')))
+    mod = dofile(vim.fs.joinpath(dir, 'legacy.lua'))
+  end
+  legacy_module = mod
+  return mod
+end
+
 function M.preferences_path(profile)
-  return vim.fs.joinpath(vim.fn.stdpath('data'), 'nb-lsp', 'setup-' .. profile .. '.json')
+  local legacy = load_legacy()
+  legacy.migrate_data()
+  return vim.fs.joinpath(vim.fn.stdpath('data'), legacy.DATA_DIR_NAME, 'setup-' .. profile .. '.json')
 end
 
 function M.locked(opts, field)

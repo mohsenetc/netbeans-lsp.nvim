@@ -1,10 +1,10 @@
-# nb-lsp roadmap
+# netbeans-lsp.nvim roadmap
 
 The v0.1 goal is reliable Java editing in Neovim and LazyVim using Apache NetBeans' headless language server. The prototype already handles completion, hover, local navigation, and diagnostics. A live test on a Micronaut Gradle project exposed three practical gaps: first-import feedback, separate Gradle and server runtimes, and navigation into dependency sources.
 
 ## 1. Make import and setup diagnosable
 
-- Add `:checkhealth nb-lsp` with the resolved launcher, NetBeans version, server JDK, effective Gradle runtime when available, project root, and log location.
+- Add `:checkhealth netbeans-lsp.nvim` with the resolved launcher, NetBeans version, server JDK, effective Gradle runtime when available, project root, and log location.
 - Show available download, import, and indexing progress. Surface actionable import errors and display long warnings legibly.
 - Verify how NetBeans selects the Gradle runtime. Support a project-specific Gradle JDK through a mechanism verified against the bundled server. Exercise a Gradle 8.3 fixture with Gradle running on JDK 17 and NetBeans on JDK 21.
 - Exercise nested and multi-module Maven and Gradle roots. Make sure a build inside a larger Git checkout imports at the relevant build root.

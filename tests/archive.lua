@@ -5,6 +5,13 @@
 
 local archive = require('netbeans_lsp.archive')
 
+local function uri_to_fname(uri)
+  if type(vim.uri) == 'table' and type(vim.uri.to_fname) == 'function' then
+    return vim.uri.to_fname(uri)
+  end
+  return vim.uri_to_fname(uri)
+end
+
 local failures = 0
 local checks = 0
 
@@ -529,7 +536,7 @@ local function uni9_loc()
   }
 end
 vim.lsp.util.locations_to_items({ uni9_loc() }, 'utf-16')
-local uni9_buf = vim.fn.bufnr(vim.uri.to_fname(uni9_uri))
+local uni9_buf = vim.fn.bufnr(uri_to_fname(uni9_uri))
 check_true('uni9 buffer created by first conversion', uni9_buf > 0)
 local tick_before = vim.api.nvim_buf_get_changedtick(uni9_buf)
 local many = {}
@@ -572,9 +579,9 @@ check('cold utf-8 stored col after jump', vim.fn.getqflist({ items = 1 }).items[
 local uni6_uri = 'jar:file:' .. sources_jar .. '!/demo/Uni6.java'
 local uni6_buf = vim.fn.bufadd(uni6_uri)
 vim.fn.bufload(uni6_buf)
-vim.b[uni6_buf].nb_lsp_archive_loaded = nil
-vim.b[uni6_buf].nb_lsp_archive_source = nil
-vim.b[uni6_buf].nb_lsp_prepopulated = nil
+vim.b[uni6_buf].netbeans_lsp_archive_loaded = nil
+vim.b[uni6_buf].netbeans_lsp_archive_source = nil
+vim.b[uni6_buf].netbeans_lsp_prepopulated = nil
 local empty_items = vim.lsp.util.locations_to_items({
   {
     uri = uni6_uri,

@@ -16,19 +16,49 @@ Automatic runtime installation, Maven and Gradle integration, project status/con
 
 For a compact reference of commands, keymaps, debugging, testing, refactoring, and troubleshooting, see [doc/CHEATSHEET.md](doc/CHEATSHEET.md).
 
+## Quick start
+
+For LazyVim, disable the `lang.java` extra in `:LazyExtras` (or remove its explicit import) so Eclipse JDT LS does not attach, then add this GitHub core spec in `lua/plugins/netbeans.lua`:
+
+```lua
+return {
+  "mohsenetc/netbeans-lsp.nvim",
+  lazy = false,
+  main = "netbeans_lsp",
+  opts = { profile = "core", wizard = true },
+}
+```
+
+For the bundled full profile with Maven, Gradle, and debug helpers, use the [`lazyvim.lua` spec builder](#lazyvim). Plain Neovim can install from the [package layout](#plain-neovim-packages) or prepend a checkout to `runtimepath` as shown under [Neovim](#neovim). Then open a Java project, answer the trust prompt, and run `:checkhealth netbeans-lsp.nvim`; see [Automatic project activation and trust](#automatic-project-activation-and-trust) for trust gating and headless use.
+
 ## Requirements
 
 - Neovim 0.12 or newer
-- JDK 21 or newer
-- The headless Apache NetBeans server bundle
+- JDK 21 or newer (or let `setup()` provision a managed Temurin JDK when downloads are enabled)
+- `curl`, `tar`, and `unzip` on `PATH` for managed downloads/extraction and archive source navigation
+- The headless Apache NetBeans server bundle if not using managed installation
 
 Download the [Apache NetBeans VS Code extension](https://downloads.apache.org/netbeans/netbeans-vscode-ext/32.0.1/) and extract the `extension/nbcode` directory from the VSIX. The rest of the extension is unnecessary for this setup.
 
 ```sh
-unzip apache-netbeans-java-32.0.1.vsix 'extension/nbcode/*' -d "$HOME/.local/share/netbeans-lsp"
+(
+  set -eu
+  TMP="$(mktemp -d "${TMPDIR:-/tmp}/netbeans-lsp.nvim-install.XXXXXX")"
+  trap 'rm -rf "$TMP"' 0
+  cd "$TMP"
+  curl -fsSLO https://downloads.apache.org/netbeans/netbeans-vscode-ext/32.0.1/apache-netbeans-java-32.0.1.vsix
+  curl -fsSLO https://downloads.apache.org/netbeans/netbeans-vscode-ext/32.0.1/apache-netbeans-java-32.0.1.vsix.sha512
+  if command -v shasum >/dev/null 2>&1; then
+    shasum -a 512 -c apache-netbeans-java-32.0.1.vsix.sha512
+  else
+    sha512sum -c apache-netbeans-java-32.0.1.vsix.sha512
+  fi
+  mkdir -p "$HOME/.local/share/netbeans-lsp"
+  unzip -q apache-netbeans-java-32.0.1.vsix 'extension/nbcode/*' -d "$HOME/.local/share/netbeans-lsp"
+)
 ```
 
-Use the extracted `extension/nbcode/bin/nbcode` as your launcher on macOS and Linux. Keep the whole `nbcode` directory together. Apache publishes a [SHA-512 checksum](https://downloads.apache.org/netbeans/netbeans-vscode-ext/32.0.1/apache-netbeans-java-32.0.1.vsix.sha512) alongside the archive.
+Use the extracted `extension/nbcode/bin/nbcode` as your launcher on macOS and Linux. Keep the whole `nbcode` directory together. Apache publishes a [SHA-512 checksum](https://downloads.apache.org/netbeans/netbeans-vscode-ext/32.0.1/apache-netbeans-java-32.0.1.vsix.sha512) alongside the archive; verify it before extracting.
 
 ### Interactive setup
 
@@ -40,7 +70,7 @@ Use **j/k** or the arrow keys to move, **Space** to toggle, **Enter** to save an
 - Allow automatic downloads of missing NetBeans and JDK runtimes separately. Existing launchers and compatible JDKs are reused. `auto_install = false` disables both downloads.
 - Enable nvim-dap, the [Java debug shortcuts](doc/CHEATSHEET.md#4-debugging-java-nvim-dap), and optionally nvim-dap-ui. The full wizard preselects the shortcuts. They only apply to Java buffers and skip existing mappings.
 
-Preferences live in `stdpath("data")/nb-lsp/setup-<profile>.json`. Explicit Lua settings take priority and appear as locked rows. Use `wizard = false` to ignore saved preferences and disable the wizard. Your Neovim config and project files stay unchanged.
+Preferences live in `stdpath("data")/netbeans-lsp.nvim/setup-<profile>.json`. Explicit Lua settings take priority and appear as locked rows. Use `wizard = false` to ignore saved preferences and disable the wizard. Existing preferences from the previous data directory are migrated once as described under [Upgrading from earlier releases](#upgrading-from-earlier-releases). Your Neovim config and project files stay unchanged.
 
 The included LazyVim builder reads preferences when it builds the dependency list, before the wizard opens. Restart Neovim after changing plugin selections so Lazy can resolve the new dependencies and running servers can pick up transport changes. Plain Neovim users install optional plugins separately and configure `require("dapui").setup()` if using the debug UI.
 
@@ -49,13 +79,15 @@ The included LazyVim builder reads preferences when it builds the dependency lis
 You do not need to install NetBeans manually. When no `launcher`, `NETBEANS_LSP`, or `nbcode` on `PATH` is found, `setup()` downloads the pinned Apache NetBeans 32.0.1 bundle on macOS and Linux (ARM64 and x86_64), verifies its pinned SHA-512 checksum, extracts it in a staging directory, and installs it under Neovim's data directory:
 
 ```text
-stdpath("data")/nb-lsp/
+stdpath("data")/netbeans-lsp.nvim/
   netbeans/<version>/bin/nbcode
   jdks/<major>/               managed Temurin JDKs (for example jdks/21)
   maven/<version>/bin/mvn     managed Apache Maven (3.9.11)
   downloads/                  verified archives and resumable .part files
   locks/                      cross-process installation locks
   manifest.json               current/previous versions and installed components
+  setup-<profile>.json        saved wizard preferences
+  trust.json                  trusted project decisions
 ```
 
 Downloads resume after interruption, stalled transfers are bounded and can be cancelled with `:NbCancel` (the partial file is kept for resume), and an OS-level advisory lock prevents two Neovim instances from installing at the same time. Each transfer uses its own partial file and stops if Neovim exits; a partial is only adopted after its writer process is gone. A killed or interrupted process releases its lock automatically. The previous bundle is kept as a backup until a replacement is validated and the manifest is committed (writes, fsync, close, and rename are checked); `:NbRepair` restores a valid backup offline if a process was interrupted mid-replacement. Background setup starts at most one install and always applies the latest `setup()` configuration when it finishes. Existing custom launchers are never replaced. Downloads show progress in the progress line; installation failures report the archive path and error.
@@ -79,13 +111,23 @@ Version selectors must be safe single path components, and custom `netbeans.url`
 | `:NbRun [MainClass] [program args...]` | Compile incrementally, resolve the runtime classpath, stream build/application output into the run panel, and launch a main class without debugging (direct Java on dual Maven+Gradle roots; `noDebug` otherwise) |
 | `:NbDebug [MainClass] [program args...]` | Compile and launch a main class under the debugger, streaming output into the run panel (breakpoints/continue use nvim-dap; dual Maven+Gradle roots use loopback JDWP attach) |
 | `:NbRunLog` | Reopen a hidden run panel or restore its one-line minimized state without starting or restarting anything |
-| `:NbRunStop [run id]` / `:NbStop [run id]` | Stop the selected nb-lsp main launch (direct Java or ordinary `java+` DAP main), or an explicit panel run id; scoped to nb-lsp launches and leaves unrelated sessions untouched. Also available via the panel `[■ Stop]` button and `Shift+F5` |
+| `:NbRunStop [run id]` / `:NbStop [run id]` | Stop the selected netbeans-lsp.nvim main launch (direct Java or ordinary `java+` DAP main), or an explicit panel run id; scoped to netbeans-lsp.nvim launches and leaves unrelated sessions untouched. Also available via the panel `[■ Stop]` button and `Shift+F5` |
 | `:NbTest [Class[#method]]` | Run one JUnit test class/method through the build tool's test runner (Maven Surefire / Gradle Test) under the same gated invocations |
 | `:NbDebugTest [Class[#method]]` | Debug one JUnit test: spawn the JUnit Platform Console Launcher suspended on JDWP and attach the NetBeans adapter (requires junit-platform-console on the test classpath) |
 | `:NbExtractSuperclass` / `:NbExtractInterface` | Interactive Extract Superclass/Interface refactoring at the cursor (member quick-pick, then class-name prompt; applied via LSP workspace edits) |
-| `:checkhealth nb-lsp` | Report launcher/bundle version, server JDK, project/Gradle runtime, session logs, and cache reuse state |
+| `:checkhealth netbeans-lsp.nvim` | Report launcher/bundle version, server JDK, project/Gradle runtime, session logs, and cache reuse state |
 
 Set `auto_install = false` to disable automatic download in `setup()`. Managed archives live outside project checkouts; `:NbRepair` removes leftover staging directories after recovering backups.
+
+### Upgrading from earlier releases
+
+Earlier releases used `stdpath("data")/nb-lsp` and `stdpath("cache")/nb-lsp`. This release uses `stdpath("data")/netbeans-lsp.nvim` and `stdpath("cache")/netbeans-lsp.nvim` while keeping `require("netbeans_lsp").setup(opts)`, the `launcher`/`NETBEANS_LSP` overrides, and the `NB_LSP_*` test/benchmark environment variable names. Fresh installs use only the new paths.
+
+On first access after an upgrade, the legacy data directory's saved preferences (`setup-<profile>.json`), trust decisions (`trust.json`), and managed-installation manifest (`manifest.json`) are copied once into the new data directory when the corresponding destination file does not exist. Existing newer files in the new directory always win, legacy files and managed component directories are left untouched, and each file is marked complete durably and independently. Completed or pre-existing files are never re-imported after deletion or reset, including across Neovim restarts. An unreadable or failed legacy file is retried on later lookups/restarts without blocking unrelated completed files; after recovery only that failed file is retried.
+
+Trust migration fails closed. If legacy `trust.json` is unreadable or its durable completion marker cannot be written, trust stays unset (`get_decision` returns `nil`) and the next interactive use prompts again. The trust completion marker is published before the trust destination; if publishing the final trust destination fails after that marker exists, trust remains unset across restarts and requires fresh decisions (`:NbTrust` or the interactive trust prompt), and the legacy trust file is not re-imported. Rollback never deletes a shared destination file; only private temporary files are removed.
+
+Session logs and persistent index caches are intentionally fresh: they are not migrated from `stdpath("cache")/nb-lsp`; the new cache directory is populated on first launch and indexes rebuild. The legacy cache directory is left untouched and can be removed manually after verifying the upgrade. The migrated manifest is copied as-is; keep the legacy data directory while its managed components remain referenced by manifest paths. `:NbInstall` reuses valid installations recorded in the manifest and does not relocate them to the new directory; new installs and updates use the new directory. See [Persistent indexing and cache commands](#persistent-indexing-and-cache-commands) for the current cache layout.
 
 ### Status, logs, and language-server conflicts
 
@@ -142,14 +184,14 @@ Open a Java project directory (`nvim .`) and the plugin discovers a Java build f
 
 - Activation markers: `pom.xml`, `build.gradle`, `build.gradle.kts`, `settings.gradle`, `settings.gradle.kts`. `.git`, wrapper scripts (`gradlew`, `mvnw`), `build.xml`, and Bazel markers do not activate by default. Set `activation.markers`, `activation.gradle_projects = false`, or `activation.enabled = false` to configure this.
 - Nested builds: when the opened directory has no marker itself, discovery checks one directory level below (configurable with `activation.nested_depth`, bounded) while ignoring hidden/ignored directories such as `.git`, `node_modules`, `target`, and `build`. Effective roots are resolved consistently with the Java buffer resolver and the configured `root_dir`/`root_markers` policy (including Maven/Gradle aggregator roots and canonical symlink paths) so background and foreground starts converge on one client; a dynamic `root_dir` callback defers background startup until a Java buffer supplies its root. If several independent builds are found, a project picker chooses one; nothing is started headlessly without a selection. Background activation shares the Gradle runtime preflight queue with foreground starts, deferring the first client until any managed Gradle JDK is ready.
-- Trust: automatic import may execute project-controlled build logic. A one-time prompt asks whether to trust an unfamiliar project before importing or running wrappers; the decision is stored atomically under an installer lock at `stdpath("data")/nb-lsp/trust.json` outside the repository. Trust is validated for the project root, every explicit `workspace_folders` entry, and each Java buffer's owning build root before either foreground or background launch, including when the root resolver returns nil and when an already-running client would be reused; standalone Java buffers without a build stay allowed. The actual launch configuration is rechecked at client creation and attachment so later native config changes are honored (valid explicit lists are preserved). Untrusted projects are skipped with an actionable message (headless sessions never auto-trust), and current trust/enablement is revalidated after prompts and runtime provisioning before any client starts. Use `:NbTrust [path]` and `:NbUntrust [path]`; module/child paths and explicit workspace folder arguments resolve to the same converged effective trust root used at startup (exact or deepest matching workspace folder), while no-argument commands use the current root selection.
+- Trust: automatic import may execute project-controlled build logic. A one-time prompt asks whether to trust an unfamiliar project before importing or running wrappers; the decision is stored atomically under an installer lock at `stdpath("data")/netbeans-lsp.nvim/trust.json` outside the repository. Trust is validated for the project root, every explicit `workspace_folders` entry, and each Java buffer's owning build root before either foreground or background launch, including when the root resolver returns nil and when an already-running client would be reused; standalone Java buffers without a build stay allowed. The actual launch configuration is rechecked at client creation and attachment so later native config changes are honored (valid explicit lists are preserved). Untrusted projects are skipped with an actionable message (headless sessions never auto-trust), and current trust/enablement is revalidated after prompts and runtime provisioning before any client starts. Use `:NbTrust [path]` and `:NbUntrust [path]`; module/child paths and explicit workspace folder arguments resolve to the same converged effective trust root used at startup (exact or deepest matching workspace folder), while no-argument commands use the current root selection. Existing trust files are migrated fail-closed as described under [Upgrading from earlier releases](#upgrading-from-earlier-releases).
 
 ### Persistent indexing and cache commands
 
 Persistent per-project NetBeans caches live outside project checkouts under Neovim's cache directory:
 
 ```text
-stdpath("cache")/nb-lsp/projects/<project>-<hash>/
+stdpath("cache")/netbeans-lsp.nvim/projects/<project>-<hash>/
   lock                   advisory cross-process lock for this project cache
   metadata.json          schema, canonical root, NetBeans version/launcher, build fingerprint,
                          active generation, writer pid, readiness and open count
@@ -180,7 +222,7 @@ The goal shortcuts execute at the effective Maven project root (outermost aggreg
 Every Maven invocation resolves its own executable and Java runtime without changing global `JAVA_HOME` or project files:
 
 - Trust: Maven goals are gated by the same project trust policy as automatic activation. The effective Maven build root, the effective descriptor owner (an alternate POM, a default POM in the final launch cwd, including module cwds, or a directory-selected POM), the checkout and real target owner of an actually selected `mvnw` wrapper, the effective `.mvn` configuration owner (including inherited `.mvn` directories and explicit `MAVEN_BASEDIR`), and the real filesystem owners reached through symlinked POM, wrapper, or configuration paths must be trusted before a goal is queued or launched; explicitly denied and unknown headless projects are refused (`:NbTrust [path]` records trust, or `activation.trust = false` disables the gate). Configured global Maven executables retain precedence and do not require trusting an unused wrapper checkout. POM selectors are reconciled across CLI arguments (including short and single-dash long spellings such as `-f`, `--file`, `-file=`, and attached `-f<path>`), inherited `MAVEN_ARGS`, and the applicable `.mvn/maven.config`; competing selectors fail closed instead of letting trust inspect a different POM than Maven runs. Parked console commands retain their originating buffer/project context, re-resolve their current invocation and trust roots immediately before dispatch, and are rejected if Maven arguments/configuration change to an untrusted target, so revocation, failed trust-store writes, or changed inherited arguments/config cannot authorize a stale build. Closing maven.nvim's console cancels parked commands, fails each pending callback once, and never spawns them. User-initiated Maven goals are refused rather than queued while untrusted, and interactive sessions can use the existing trust prompt.
-- Executable precedence: explicit `maven.executable`, project `mvnw` (including an ancestor wrapper in the same checkout), `MAVEN_HOME`/`M2_HOME`, existing `mvn` on `PATH`, then managed Apache Maven 3.9.11 under `stdpath("data")/nb-lsp/maven/<version>`. If none is available, `:NbInstall` (when the Maven feature is enabled) or the first Maven invocation installs the pinned Maven archive after SHA-512 verification (disable with `maven.auto_install = false` or top-level `auto_install = false`). Custom `maven.nvim` `mvn_executable` settings are preserved and used instead of this resolution. Managed replacements keep the previous installation as a `.old-*` backup until validation and manifest commit; a validated backup is recovered under the per-version lock on the next ensure/install even offline.
+- Executable precedence: explicit `maven.executable`, project `mvnw` (including an ancestor wrapper in the same checkout), `MAVEN_HOME`/`M2_HOME`, existing `mvn` on `PATH`, then managed Apache Maven 3.9.11 under `stdpath("data")/netbeans-lsp.nvim/maven/<version>`. If none is available, `:NbInstall` (when the Maven feature is enabled) or the first Maven invocation installs the pinned Maven archive after SHA-512 verification (disable with `maven.auto_install = false` or top-level `auto_install = false`). Custom `maven.nvim` `mvn_executable` settings are preserved and used instead of this resolution. Managed replacements keep the previous installation as a `.old-*` backup until validation and manifest commit; a validated backup is recovered under the per-version lock on the next ensure/install even offline.
 - Java runtime: explicit `maven_jdk` (or `maven.jdk_home`), then project signals (`.java-version`, `.sdkmanrc`, Maven compiler configuration), selecting an exact JDK when available and a newer compatible JDK for compile targets. Maven JDK toolchain requirements are resolved separately from the Maven runtime JVM using `toolchains.xml` (exact version or version ranges/unions and case-insensitive vendor matching), so an older toolchain does not force Maven itself onto that older JDK. With no project runtime target, the resolved server JDK is preferred. A generated launcher under Neovim's cache sets `JAVA_HOME`/`PATH` only for that Maven child process.
 
 ```lua
@@ -240,10 +282,10 @@ require("netbeans_lsp").setup({
 
 The plugin manages the server runtime JDK and the Gradle runtime JDK separately without changing global `JAVA_HOME` or project build files.
 
-- Server runtime: explicit `jdk_home`, then a compatible `JAVA_HOME`, then a managed JDK under `stdpath("data")/nb-lsp/jdks/<major>`, then existing installed JDKs (system directories, SDKMAN, Homebrew, `~/.jdks`, Maven `toolchains.xml`). Java 21 or newer is required for NetBeans 32.0.1. If no compatible JDK exists, `setup()` downloads Eclipse Temurin from the Adoptium API in the background, verifies its SHA-256 checksum, extracts it into a staging directory, and activates it after installation.
+- Server runtime: explicit `jdk_home`, then a compatible `JAVA_HOME`, then a managed JDK under `stdpath("data")/netbeans-lsp.nvim/jdks/<major>`, then existing installed JDKs (system directories, SDKMAN, Homebrew, `~/.jdks`, Maven `toolchains.xml`). Java 21 or newer is required for NetBeans 32.0.1. If no compatible JDK exists, `setup()` downloads Eclipse Temurin from the Adoptium API in the background, verifies its SHA-256 checksum, extracts it into a staging directory, and activates it after installation.
 - Project/Gradle runtime: explicit `gradle_jdk`, then project signals in priority order: `.java-version`, `.sdkmanrc`, Gradle toolchains/`sourceCompatibility`, Maven compiler properties/toolchain configuration. Gradle wrapper compatibility is read from `gradle/wrapper/gradle-wrapper.properties` and constrains the daemon runtime interval (for example Gradle 8.3 supports up to Java 20, so a Java 17 target selects JDK 17; Gradle 9.0 requires Java 17+, so a Java 8 compile target still uses a JDK 17+ daemon). Compilation/toolchain targets are kept separate from the daemon runtime, and an automatically downloaded JDK is accepted only if it falls inside the wrapper's supported interval. The resolver only runs for Gradle build roots (Maven-only roots never trigger Gradle JDK work) and offers a compatible explicit server JDK (`jdk_home`) as a candidate within the wrapper interval. During native LSP startup, a project whose Gradle JDK is missing is provisioned in the background before its first NetBeans client starts; this preflight applies to the default root resolver as well as `root_markers` and `root_dir` overrides while preserving their precedence and deferred callback semantics. Provisioning requests are queued and joined by Java major (for example a Gradle 8.3 root needing Java 17 and a Gradle 7.2 root needing Java 11), every waiting root resumes when its runtime is ready, continuations are skipped if NetBeans was disabled, the setup was superseded, or the buffer/root became stale, and cancellation/errors are reported explicitly without starting a client with an unready runtime. `:NbCancel` also clears queued Gradle requests and pending retries even when another component's installation is active. Explicit `gradle_jdk` overrides keep working. The NetBeans importer and the Gradle integration share this resolver.
-- Managed JDKs live at `stdpath("data")/nb-lsp/jdks/<major>` with entries in `manifest.json`; checksums use the Adoptium SHA-256 metadata, installs use staging/backup transactions, and interrupted installs recover backups on the next ensure/repair.
-- `:checkhealth nb-lsp` reports the resolved server JDK source, missing-JDK warnings, and managed JDK validity.
+- Managed JDKs live at `stdpath("data")/netbeans-lsp.nvim/jdks/<major>` with entries in `manifest.json`; checksums use the Adoptium SHA-256 metadata, installs use staging/backup transactions, and interrupted installs recover backups on the next ensure/repair.
+- `:checkhealth netbeans-lsp.nvim` reports the resolved server JDK source, missing-JDK warnings, and managed JDK validity.
 
 ```lua
 require("netbeans_lsp").setup({
@@ -266,7 +308,7 @@ require("netbeans_lsp").setup({
 })
 ```
 
-With no `launcher` option, setup checks `NETBEANS_LSP` and then looks for `nbcode` on your `PATH`. Set `jdk_home` to choose the server JDK explicitly. Otherwise, setup passes `JAVA_HOME` if it is set and lets the launcher find Java if it is unset. The server JDK, the Gradle runtime JDK, and the project's Java target are independent settings.
+With no `launcher` option, setup checks `NETBEANS_LSP` and then looks for `nbcode` on your `PATH`. The server JDK follows the resolution order described under [Automatic JDK management](#automatic-jdk-management): explicit `jdk_home`, then a compatible `JAVA_HOME`, then a managed JDK, then installed JDKs; when no compatible JDK is found and downloads are enabled, setup provisions a managed JDK. The server JDK, the Gradle runtime JDK, and the project's Java target are independent settings.
 
 ## Project-specific Gradle JDK
 
@@ -282,7 +324,7 @@ require("netbeans_lsp").setup({
 })
 ```
 
-The plugin seeds the session's NetBeans user directory with a Java platform definition and the `javaRuntimeId` Gradle preference before launching the server; this is the mechanism verified against the NetBeans 32.0.1 bundle. If the project's root `gradle.properties` already contains `netbeans.hint.jdkPlatform`, that platform id is used for the registered JDK, so the project's NetBeans configuration stays in agreement. `netbeans.hint.jdkPlatform=default_platform` keeps the server JDK as the Gradle runtime. A project hint with no matching `gradle_jdk`, or a failure to configure the runtime, is reported by `:checkhealth nb-lsp` and at launch instead of silently falling back to the server JDK.
+The plugin seeds the session's NetBeans user directory with a Java platform definition and the `javaRuntimeId` Gradle preference before launching the server; this is the mechanism verified against the NetBeans 32.0.1 bundle. If the project's root `gradle.properties` already contains `netbeans.hint.jdkPlatform`, that platform id is used for the registered JDK, so the project's NetBeans configuration stays in agreement. `netbeans.hint.jdkPlatform=default_platform` keeps the server JDK as the Gradle runtime. A project hint with no matching `gradle_jdk`, or a failure to configure the runtime, is reported by `:checkhealth netbeans-lsp.nvim` and at launch instead of silently falling back to the server JDK.
 
 ## Run panel, F5/Shift+F5, and main launches
 
@@ -307,7 +349,7 @@ The plugin seeds the session's NetBeans user directory with a Java platform defi
 ### Stop action, scope, and failure semantics
 
 - The `[■ Stop]` button (expanded or minimized winbar), `Shift+F5` (panel or Java preset buffers, including with a hidden/minimized panel), and `:NbRunStop [run id]` / its `:NbStop [run id]` alias all route through the same scoped selected-run stop action (`require("netbeans_lsp.integrations.dap").stop_selected()`, backed by `stop` with a required selector: `run_id`, `launch_id`, or `root`). Programmatic `stop(...)` returns stopped and direct-launch counts.
-- Scope is the selected nb-lsp main launch only: **direct Java** launches from dual Maven+Gradle roots and **ordinary `java+` DAP main launches** from single-build Maven/Gradle roots. Other panel runs, other direct launches, and unrelated nvim-dap sessions are never targeted, and selection never defaults through global `dap.session()`. Direct `:NbRun` launches have no nvim-dap session or breakpoints; direct `:NbDebug` attaches through nvim-dap for breakpoints/continue/step and cleans up its process when the session terminates or closes. `VimLeavePre` still stops active direct processes.
+- Scope is the selected netbeans-lsp.nvim main launch only: **direct Java** launches from dual Maven+Gradle roots and **ordinary `java+` DAP main launches** from single-build Maven/Gradle roots. Other panel runs, other direct launches, and unrelated nvim-dap sessions are never targeted, and selection never defaults through global `dap.session()`. Direct `:NbRun` launches have no nvim-dap session or breakpoints; direct `:NbDebug` attaches through nvim-dap for breakpoints/continue/step and cleans up its process when the session terminates or closes. `VimLeavePre` still stops active direct processes.
 - Direct launch stops terminate the selected owned process, mark the run `terminated`, clean listeners/timers, and keep logs. Ordinary `java+` DAP main stops are asynchronous: dispatch sends `disconnect { terminateDebuggee = true }` and reports `Stop requested ... awaiting confirmation`; the run is marked `terminated` with `[application terminated]` only after the adapter confirms disconnect. If the adapter rejects or times out, or the session closes before confirmation, the run reports `stop failed` or `stop unconfirmed`, logs `[stop failed: ...]` / `[stop unconfirmed: ...]`, and shows an error notification that the application may still be running instead of claiming termination. A fallback request error while the session is still alive leaves the run active for retry; repeated stops while pending or after exit are no-ops.
 - Closing or minimizing/hiding the panel never stops either kind of launch. JUnit test/debug flows (`:NbDebugTest` and test sessions) are not run-panel main launches; continue using nvim-dap controls (`dap.terminate()` / `dap.close()`) for those and for any unrelated session.
 
@@ -403,7 +445,7 @@ return dofile(vim.fn.expand("~/path/to/netbeans-lsp.nvim/lazyvim.lua"))({
 })
 ```
 
-`lazyvim.lua` uses `dofile()`, so it works before nb-lsp is on `runtimepath`, and it resolves the profile/feature options before declaring dependencies: `core` declares no Maven or Overseer dependencies, while `full` declares the ones enabled by its options. Once the plugin is already installed, `require("netbeans_lsp.integrations.lazyvim").spec(opts)` provides the same filtered specification programmatically.
+`lazyvim.lua` uses `dofile()`, so it works before netbeans-lsp.nvim is on `runtimepath`, and it resolves the profile/feature options before declaring dependencies: `core` declares no Maven or Overseer dependencies, while `full` declares the ones enabled by its options. Once the plugin is already installed, `require("netbeans_lsp.integrations.lazyvim").spec(opts)` provides the same filtered specification programmatically.
 
 A minimal lazy.nvim spec without the helper is also valid:
 
@@ -443,11 +485,11 @@ Then call setup from `init.lua`:
 require("netbeans_lsp").setup({ profile = "full" })
 ```
 
-If you start a full-profile Maven UI through `:Maven` directly without a plugin manager, also call `require("maven").setup({})` when your configuration has not already configured maven.nvim; the nb-lsp keymaps initialize it automatically and preserve existing options. For Overseer, call `require("overseer").setup({})` only if you want the plugin's default task-list behavior configured explicitly; nb-lsp preserves any existing Overseer setup and initializes commands/templates on its own.
+If you start a full-profile Maven UI through `:Maven` directly without a plugin manager, also call `require("maven").setup({})` when your configuration has not already configured maven.nvim; the netbeans-lsp.nvim keymaps initialize it automatically and preserve existing options. For Overseer, call `require("overseer").setup({})` only if you want the plugin's default task-list behavior configured explicitly; netbeans-lsp.nvim preserves any existing Overseer setup and initializes commands/templates on its own.
 
 Or prepend an existing checkout at runtime with `require("netbeans_lsp.integrations.lazyvim").plain(opts).setup()`. The plugin never rewrites `init.lua` or your existing configuration.
 
-Open a Java file inside a project and run `:checkhealth nb-lsp` to see the resolved launcher, Apache NetBeans bundle version, server JDK, effective Gradle runtime, project root, session state, and log locations. Pass standard Neovim LSP overrides under `opts.lsp`, including `root_markers`, `root_dir`, `settings`, and `handlers`.
+Open a Java file inside a project and run `:checkhealth netbeans-lsp.nvim` to see the resolved launcher, Apache NetBeans bundle version, server JDK, effective Gradle runtime, project root, session state, and log locations. Pass standard Neovim LSP overrides under `opts.lsp`, including `root_markers`, `root_dir`, `settings`, and `handlers`.
 
 ## Project roots and diagnostics
 
@@ -458,13 +500,13 @@ Import, download, and indexing progress is shown as an in-place progress line in
 Each server process gets an isolated NetBeans user directory and log directory under Neovim's cache:
 
 ```
-stdpath("cache")/nb-lsp/sessions/<project>-<hash>-<pid>-<n>/
+stdpath("cache")/netbeans-lsp.nvim/sessions/<project>-<hash>-<pid>-<n>/
   userdir/var/log/messages.log   NetBeans server log
   logs/server-stderr.log         launcher/JVM stderr
   logs/server-output.log         captured Maven/import console output
 ```
 
-`:checkhealth nb-lsp` prints the exact paths for the running client, including whether its persistent index cache was reused or rebuilt (or why the session is isolated).
+`:checkhealth netbeans-lsp.nvim` prints the exact paths for the running client, including whether its persistent index cache was reused or rebuilt (or why the session is isolated).
 
 ## Lombok and generated members
 
@@ -512,7 +554,7 @@ unrelated-git-repository non-activation, warm-cache reuse (cache hit, sentinel
 preserved, metadata ready/clean exit), Lombok-generated accessor diagnostics and
 completion, and clean client shutdown with no leftover processes all passed.
 
-The setup/diagnostics milestone was verified with NetBeans 32.0.1, Temurin 21 as the server JDK, Temurin 17 as the Gradle JDK, and Neovim 0.12.6 on macOS ARM64: Gradle 8.3 with the server on JDK 21 and Gradle on JDK 17, Maven and Gradle multi-module roots, nested Maven/Gradle builds, completion/hover/cross-file definition/live diagnostics, import failure reporting, and `:checkhealth nb-lsp`. Real-bundle verification of persistent indexing used NetBeans 32.0.1 and Corretto 21.0.9 on macOS ARM64 for a cold Maven import and a warm sequential reopen reusing `var/cache/index`; concurrent session isolation, invalidation, failed-launch recovery, and cache commands are covered by the isolated regression suite. Maven integration verification covered nested/multi-module projects, `mvnw`/existing/managed Maven resolution (including a real managed Apache Maven 3.9.11 download/install), trust gating of build roots and inherited wrappers, separate Maven runtime and toolchain resolution (including version ranges/vendors), generated per-invocation launchers with preserved child-wrapper context and plain-directory cwd, managed backup recovery, the real `maven.nvim` console hook, and keymap preservation. Gradle integration verification covered Groovy Gradle 8.3 and Kotlin DSL Gradle 8.8 projects using cached Gradle distributions through `gradlew` wrapper scripts, shared JDK 17/21 selection (Gradle 8.3 running on JDK 17 while the server and global `JAVA_HOME` stayed on JDK 21), real `tasks --all` discovery, task execution and cancellation, task output viewing, guard trust revalidation, denied user-home init-script blocking (including separated `-D` spelling), denied composite-build descriptor symlink owners, enclosing settings-root validation for selectors/launch cwd (including unequal base/launch cwd guard checks), attached/separated `-D` and `--system-prop` user homes, trust-before-resolver/probe checks for denied discovery/cache/cancel/guard paths, concurrent module/reactor wrapper discovery and cancellation context, overlapping and same-generation dynamic discovery across JDK configuration changes, distinct per-request JDK options with post-trust coalescing, module/reactor wrapper mismatch guard and discovery, and real `overseer.nvim` configuration/keymap preservation. Status and conflict verification covered Gradle/Maven project status fields, wrapper/JDK/target resolution, incompatible-runtime errors, untrusted-project resolver/probe suppression, active-session versus next-launch server/Gradle runtime metadata (including live server-effective, error, and partial read-only snapshot states under revoked trust), panel subject preservation across panel refreshes, native-root overrides, initializing clients, project-scoped log selection for stopped/simultaneous projects with transitive nanosecond/PID/launch-sequence ordering across permutations, indexing/diagnostic counts, unstubbed two-project status log/reimport command-path targeting, log viewer/command behavior, JDT LS-style conflict warning deduplication across repeated setup and unrelated detaches with autocmd wiring, `conflict_warning = false`, and non-interference with the other Java server. Reload detection verification covered all reload markers (including nested wrapper/catalog and Maven config paths), custom marker overrides and config validation, active/stopped/pending/unowned project selection, native and nested active roots, reactor modules versus inactive independent nested Maven/Gradle builds, explicit native-root ownership, UI accept/decline/cancel prompts, in-flight prompt deduplication, stale prompt callbacks across setup changes, trust revocation while prompts are open and before automatic reloads (including secondary workspace folders), delayed prompts discarded after nested-client ownership changes, executing emitted headless `:NbReload` hints against both ancestor and native-root clients, headless notifications, `reload.prompt = false` auto reload, `FileChangedShellPost`, and teardown/setup integration; a real NetBeans 32.0.1 probe confirmed external `pom.xml` writes do not trigger automatic project reimport, and a real headless save verified prompt notification plus automatic reload restarting the client.
+The setup/diagnostics milestone was verified with NetBeans 32.0.1, Temurin 21 as the server JDK, Temurin 17 as the Gradle JDK, and Neovim 0.12.6 on macOS ARM64: Gradle 8.3 with the server on JDK 21 and Gradle on JDK 17, Maven and Gradle multi-module roots, nested Maven/Gradle builds, completion/hover/cross-file definition/live diagnostics, import failure reporting, and `:checkhealth netbeans-lsp.nvim`. Real-bundle verification of persistent indexing used NetBeans 32.0.1 and Corretto 21.0.9 on macOS ARM64 for a cold Maven import and a warm sequential reopen reusing `var/cache/index`; concurrent session isolation, invalidation, failed-launch recovery, and cache commands are covered by the isolated regression suite. Maven integration verification covered nested/multi-module projects, `mvnw`/existing/managed Maven resolution (including a real managed Apache Maven 3.9.11 download/install), trust gating of build roots and inherited wrappers, separate Maven runtime and toolchain resolution (including version ranges/vendors), generated per-invocation launchers with preserved child-wrapper context and plain-directory cwd, managed backup recovery, the real `maven.nvim` console hook, and keymap preservation. Gradle integration verification covered Groovy Gradle 8.3 and Kotlin DSL Gradle 8.8 projects using cached Gradle distributions through `gradlew` wrapper scripts, shared JDK 17/21 selection (Gradle 8.3 running on JDK 17 while the server and global `JAVA_HOME` stayed on JDK 21), real `tasks --all` discovery, task execution and cancellation, task output viewing, guard trust revalidation, denied user-home init-script blocking (including separated `-D` spelling), denied composite-build descriptor symlink owners, enclosing settings-root validation for selectors/launch cwd (including unequal base/launch cwd guard checks), attached/separated `-D` and `--system-prop` user homes, trust-before-resolver/probe checks for denied discovery/cache/cancel/guard paths, concurrent module/reactor wrapper discovery and cancellation context, overlapping and same-generation dynamic discovery across JDK configuration changes, distinct per-request JDK options with post-trust coalescing, module/reactor wrapper mismatch guard and discovery, and real `overseer.nvim` configuration/keymap preservation. Status and conflict verification covered Gradle/Maven project status fields, wrapper/JDK/target resolution, incompatible-runtime errors, untrusted-project resolver/probe suppression, active-session versus next-launch server/Gradle runtime metadata (including live server-effective, error, and partial read-only snapshot states under revoked trust), panel subject preservation across panel refreshes, native-root overrides, initializing clients, project-scoped log selection for stopped/simultaneous projects with transitive nanosecond/PID/launch-sequence ordering across permutations, indexing/diagnostic counts, unstubbed two-project status log/reimport command-path targeting, log viewer/command behavior, JDT LS-style conflict warning deduplication across repeated setup and unrelated detaches with autocmd wiring, `conflict_warning = false`, and non-interference with the other Java server. Reload detection verification covered all reload markers (including nested wrapper/catalog and Maven config paths), custom marker overrides and config validation, active/stopped/pending/unowned project selection, native and nested active roots, reactor modules versus inactive independent nested Maven/Gradle builds, explicit native-root ownership, UI accept/decline/cancel prompts, in-flight prompt deduplication, stale prompt callbacks across setup changes, trust revocation while prompts are open and before automatic reloads (including secondary workspace folders), delayed prompts discarded after nested-client ownership changes, executing emitted headless `:NbReload` hints against both ancestor and native-root clients, headless notifications, `reload.prompt = false` auto reload, `FileChangedShellPost`, and teardown/setup integration; a real NetBeans 32.0.1 probe confirmed external `pom.xml` writes do not trigger automatic project reimport, and a real headless save verified prompt notification plus automatic reload restarting the client.
 
 ## Tests
 
@@ -527,10 +569,12 @@ state, including `tests/native_config.lua`, `tests/installer.lua`,
 `tests/jdk.lua`, `tests/activation.lua`, `tests/index.lua`, `tests/maven.lua`,
 `tests/gradle.lua`, `tests/status.lua`, `tests/reload.lua`, `tests/dap.lua`,
 `tests/run_panel.lua`, `tests/dap_stream.lua`, `tests/dap_app.lua`,
-`tests/run_stop.lua`, and `tests/run_ui.lua`. It also checks the public
-fixtures under `tests/fixtures/` (`maven-app/`, `gradle-app/`, and
-`lombok-app/`); always copy a fixture to a disposable directory before running
-an import or build.
+`tests/run_stop.lua`, `tests/run_ui.lua`, and `tests/rename_compat.lua` (runtime
+paths, legacy settings migration, and dotted `:checkhealth netbeans-lsp.nvim`
+discovery). It also checks the public fixtures under `tests/fixtures/` (see
+`tests/fixtures/README.md` for Maven, Gradle, Lombok, archive, and JUnit
+fixtures); always copy a fixture to a disposable directory before running an
+import or build.
 
 The run/debug suites cover bounded panel rendering/focus/minimize/restore/
 external-close cleanup, live Maven/Gradle compile streaming and failure/signal
@@ -547,7 +591,7 @@ To run the focused run/debug suites in isolated state (temporary `HOME`, XDG
 directories, and `NVIM_LOG_FILE` outside the repository):
 
 ```sh
-TMP="$(mktemp -d "${TMPDIR:-/tmp}/nb-lsp-tests.XXXXXX")"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/netbeans-lsp.nvim-tests.XXXXXX")"
 mkdir -p "$TMP"/{home,config,data,state,cache}
 for suite in run_panel dap_stream dap_app run_stop run_ui; do
   HOME="$TMP/home" \
@@ -608,7 +652,7 @@ mkdir -p "$ROOT"/{home,config/nvim,data,state,cache}
 git clone https://github.com/spring-projects/spring-petclinic.git "$ROOT/petclinic"
 git -C "$ROOT/petclinic" checkout 3be767b
 cat > "$ROOT/config/nvim/init.lua" <<'LUA'
-vim.opt.runtimepath:prepend("/path/to/nb-lsp")
+vim.opt.runtimepath:prepend("/path/to/netbeans-lsp.nvim")
 vim.opt.runtimepath:prepend("/path/to/nvim-dap")
 require("netbeans_lsp").setup({
   profile = "full",
@@ -686,7 +730,7 @@ Error-path checks in the same disposable environment:
 - **Hidden panel / stop scope:** close the panel while the app is running;
   panel output/exit must not reopen it. `:NbRunLog` restores retained logs.
   `Shift+F5` from Java source, `[■ Stop]`, and `:NbRunStop`/`:NbStop` stop only
-  the selected nb-lsp main run (direct dual-build or ordinary `java+` main) and
+  the selected netbeans-lsp.nvim main run (direct dual-build or ordinary `java+` main) and
   leave other runs and unrelated nvim-dap sessions untouched. Ordinary `java+`
   main stops confirm asynchronously or report `stop failed`/`stop unconfirmed`
   with an error diagnostic if the adapter rejects or times out or the session
@@ -700,7 +744,9 @@ Error-path checks in the same disposable environment:
 ### Known limits and unverified areas
 
 - Platform verification is macOS ARM64; Linux is supported by the launcher and
-  installer paths but was not run in this phase, and Windows is not verified.
+  installer paths and has a GitHub Actions unit workflow, but hosted Linux
+  verification is still pending on the release candidate, and Windows is not
+  verified.
 - Reload detection listens to Neovim `BufWritePost` and
   `FileChangedShellPost` events; a continuous background filesystem watcher is
   not implemented.

@@ -2,12 +2,12 @@
 ---
 --- Save this in your Neovim configuration's `lua/plugins/netbeans.lua`:
 ---
----   return dofile(vim.fn.expand("~/path/to/nb-lsp/lazyvim.lua"))({
+---   return dofile(vim.fn.expand("~/path/to/netbeans-lsp.nvim/lazyvim.lua"))({
 ---     profile = "full", -- or "core"
 ---     -- launcher = "...", jdk_home = "...", etc.
 ---   })
 ---
---- `dofile()` works before nb-lsp is on `runtimepath`, and options are passed
+--- `dofile()` works before netbeans-lsp.nvim is on `runtimepath`, and options are passed
 --- before the plugin dependencies are selected. Lazy.nvim then adds this
 --- repository plus only the dependencies needed by the selected profile.
 

@@ -1,6 +1,6 @@
 ---
-name: nb-lsp-integration
-description: Implement or diagnose nb-lsp integration with the headless Apache NetBeans Java language server, including launching, project import settings, archive navigation, and custom client handlers.
+name: netbeans-lsp.nvim-integration
+description: Implement or diagnose netbeans-lsp.nvim integration with the headless Apache NetBeans Java language server, including launching, project import settings, archive navigation, and custom client handlers.
 ---
 
 # NetBeans integration

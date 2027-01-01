@@ -808,7 +808,7 @@ function M.run_log()
   return true
 end
 
---- Stop the selected nb-lsp main launch (direct Java or ordinary java+ DAP),
+--- Stop the selected netbeans-lsp.nvim main launch (direct Java or ordinary java+ DAP),
 --- optionally by run id. Routes commands through the shared scoped stop action.
 --- @param args table|string|integer|nil
 --- @return integer stopped
@@ -899,11 +899,11 @@ function M.setup(cfg)
   local _ = cfg
   vim.api.nvim_create_user_command('NbInstall', function(args)
     M.install(args)
-  end, { desc = 'Install missing nb-lsp runtime components' })
+  end, { desc = 'Install missing netbeans-lsp.nvim runtime components' })
   vim.api.nvim_create_user_command('NbUpdate', function(args)
     M.update(args)
   end, {
-    desc = 'Update managed nb-lsp components (or pass "rollback")',
+    desc = 'Update managed netbeans-lsp.nvim components (or pass "rollback")',
     nargs = '?',
     complete = function()
       return { 'rollback' }
@@ -935,7 +935,7 @@ function M.setup(cfg)
   })
   vim.api.nvim_create_user_command('NbCancel', function()
     M.cancel()
-  end, { desc = 'Cancel a background nb-lsp installation' })
+  end, { desc = 'Cancel a background netbeans-lsp.nvim installation' })
   vim.api.nvim_create_user_command('NbTrust', function(args)
     M.trust(args)
   end, {
@@ -997,13 +997,13 @@ function M.setup(cfg)
   vim.api.nvim_create_user_command('NbRunStop', function(args)
     M.run_stop(args)
   end, {
-    desc = 'Stop the selected nb-lsp main launch: direct Java or java+ DAP (optional run id)',
+    desc = 'Stop the selected netbeans-lsp.nvim main launch: direct Java or java+ DAP (optional run id)',
     nargs = '?',
   })
   vim.api.nvim_create_user_command('NbStop', function(args)
     M.run_stop(args)
   end, {
-    desc = 'Stop the selected nb-lsp main launch: direct Java or java+ DAP (optional run id)',
+    desc = 'Stop the selected netbeans-lsp.nvim main launch: direct Java or java+ DAP (optional run id)',
     nargs = '?',
   })
   vim.api.nvim_create_user_command('NbTest', function(args)

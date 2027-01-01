@@ -94,6 +94,7 @@ vim.lsp.config['netbeans'] = {}
 vim.lsp.enable('netbeans')
 
 local index = require('netbeans_lsp.index')
+local pidfile = require('netbeans_lsp.pidfile')
 local state = require('netbeans_lsp.state')
 local activation = require('netbeans_lsp.activation')
 local root_mod = require('netbeans_lsp.root')
@@ -179,7 +180,7 @@ local function test_index_lifecycle()
   check('session userdir remains isolated', session1.userdir ~= h1.cache_dir, true)
   check(
     'session userdir under session directory',
-    vim.startswith(session1.userdir, vim.fs.joinpath(vim.env.XDG_CACHE_HOME, 'nvim', 'nb-lsp', 'sessions')),
+    vim.startswith(session1.userdir, vim.fs.joinpath(vim.env.XDG_CACHE_HOME, 'nvim', 'netbeans-lsp.nvim', 'sessions')),
     true
   )
   check('mark ready refuses before writer is recorded', index.mark_ready(h1), false)
@@ -1768,6 +1769,345 @@ local function finish_cache_lock_worker(worker)
   return result.code, vim.fn.filereadable(worker.done) == 1
 end
 
+local function install_fake_mv(name, lines)
+  local bin = touch_dir(vim.fs.joinpath(tmp, name .. '-bin'))
+  local mv = vim.fs.joinpath(bin, 'mv')
+  write_file(mv, lines)
+  vim.fn.setfperm(mv, 'rwxr-xr-x')
+  return bin
+end
+
+local function force_pid_fallback()
+  local original = vim.lsp.rpc.start
+  vim.lsp.rpc.start = function(cmd, dispatchers, opts)
+    local rpc = original(cmd, dispatchers, opts)
+    if type(rpc) ~= 'table' then
+      return rpc
+    end
+    local proxy = {}
+    for _, method in ipairs({ 'request', 'notify', 'is_closing', 'terminate' }) do
+      if type(rpc[method]) == 'function' then
+        proxy[method] = function(...)
+          return rpc[method](...)
+        end
+      end
+    end
+    return proxy
+  end
+  return function()
+    vim.lsp.rpc.start = original
+  end
+end
+
+local function test_pidfile_records_and_async_watch()
+  local dir = touch_dir(vim.fs.joinpath(tmp, 'pidfile-records'))
+  check('pidfile parse complete newline', pidfile.parse('4321\n'), 4321)
+  check('pidfile parse complete padded', pidfile.parse(' 4321 '), 4321)
+  check('pidfile parse rejects suffix', pidfile.parse('123bad'), nil)
+  check('pidfile parse rejects extra record', pidfile.parse('123\n456\n'), nil)
+  check('pidfile parse rejects empty', pidfile.parse(''), nil)
+  check('pidfile parse rejects zero', pidfile.parse('0\n'), nil)
+  check('pidfile parse rejects negative', pidfile.parse('-5\n'), nil)
+  check('pidfile read missing', pidfile.read(vim.fs.joinpath(dir, 'missing.pid')), nil)
+  local malformed = vim.fs.joinpath(dir, 'malformed.pid')
+  write_file(malformed, { '123bad' })
+  check('pidfile read malformed', pidfile.read(malformed), nil)
+  local valid = vim.fs.joinpath(dir, 'valid.pid')
+  write_file(valid, { '4321' })
+  check('pidfile read valid', pidfile.read(valid), 4321)
+
+  local delayed = vim.fs.joinpath(dir, 'delayed.pid')
+  local timer_fired = false
+  local timer = vim.uv.new_timer()
+  timer:start(10, 0, vim.schedule_wrap(function()
+    timer_fired = true
+  end))
+  local found_pid
+  local began = vim.uv.hrtime()
+  local stop = pidfile.watch(delayed, {
+    interval_ms = 5,
+    timeout_ms = 1000,
+    on_pid = function(pid)
+      found_pid = pid
+    end,
+  })
+  local call_ms = (vim.uv.hrtime() - began) / 1e6
+  check('pidfile watch missing returns promptly', call_ms < 100, true)
+  local responsive = vim.wait(80, function()
+    return timer_fired
+  end, 5)
+  check('pidfile watch missing keeps editor responsive', responsive and timer_fired, true)
+  check('pidfile watch pending before publication', found_pid, nil)
+  write_file(delayed, { '123bad' })
+  vim.wait(50, function()
+    return found_pid ~= nil
+  end, 5)
+  check('pidfile watch rejects malformed delayed record', found_pid, nil)
+  write_file(delayed, { '9876' })
+  local found = vim.wait(1000, function()
+    return found_pid == 9876
+  end, 5)
+  check('pidfile watch accepts delayed complete record', found, true)
+  stop()
+  pcall(timer.stop, timer)
+  pcall(timer.close, timer)
+
+  local missing = vim.fs.joinpath(dir, 'never.pid')
+  local timed_out = false
+  local timeout_began = vim.uv.hrtime()
+  local stop_timeout = pidfile.watch(missing, {
+    interval_ms = 5,
+    timeout_ms = 40,
+    on_pid = function() end,
+    on_timeout = function()
+      timed_out = true
+    end,
+  })
+  local timeout_call_ms = (vim.uv.hrtime() - timeout_began) / 1e6
+  check('pidfile watch timeout setup non-blocking', timeout_call_ms < 100, true)
+  local timeout_ok = vim.wait(500, function()
+    return timed_out
+  end, 5)
+  check('pidfile watch reports missing after timeout', timeout_ok and timed_out, true)
+  stop_timeout()
+end
+
+local function test_pid_delayed_publication_fallback()
+  use_cache_env('pid-delay')
+  local jdk = make_fake_jdk('pid-delay-jdk21')
+  local project = make_project('pid-delay-project')
+  local log_path = vim.fs.joinpath(tmp, 'pid-delay.log')
+  local server_script = vim.fs.joinpath(tmp, 'pid_delay_lsp.lua')
+  make_fake_server(server_script, log_path, {
+    completion_method = 'window/showMessage',
+    completion_before_initialize_response = true,
+  })
+  local server_pid_file = vim.fs.joinpath(tmp, 'pid-delay-server.pid')
+  local launcher = vim.fs.joinpath(tmp, 'pid-delay-launcher')
+  write_file(launcher, {
+    '#!/bin/sh',
+    'printf "%s\\n" "$$" > "' .. server_pid_file .. '"',
+    'exec "' .. vim.v.progpath .. '" --headless -u NONE -l "' .. server_script .. '"',
+  })
+  vim.fn.setfperm(launcher, 'rwxr-xr-x')
+  local real_mv = vim.fn.exepath('mv')
+  local bin = install_fake_mv('pid-delay', {
+    '#!/bin/sh',
+    'sleep 0.3',
+    'exec "' .. real_mv .. '" "$@"',
+  })
+  local restore_rpc = force_pid_fallback()
+  local old_path = vim.env.PATH
+  vim.env.PATH = bin .. ':' .. old_path
+  local plugin = require('netbeans_lsp')
+  plugin.setup({
+    profile = 'core',
+    launcher = launcher,
+    jdk_home = jdk,
+    progress = false,
+    activation = { trust = false },
+    index = { enabled = true },
+  })
+  local timer_ticks = 0
+  local tick_timer = vim.uv.new_timer()
+  tick_timer:start(10, 10, vim.schedule_wrap(function()
+    timer_ticks = timer_ticks + 1
+  end))
+  local bufs = {}
+  local began = vim.uv.hrtime()
+  open_java(bufs, vim.fs.joinpath(project, 'src', 'Main.java'))
+  local launch_ms = (vim.uv.hrtime() - began) / 1e6
+  check('delayed pid launch call returns before publication', launch_ms < 200, true)
+  local ticked = vim.wait(100, function()
+    return timer_ticks > 0
+  end, 5)
+  check('delayed pid publication keeps event loop responsive', ticked and timer_ticks > 0, true)
+  check('delayed pid server waits for publication', log_line_count(log_path, 'start'), 0)
+  local ready, client = wait_for_client(log_path, 1, 1, 8000)
+  check('delayed pid client initializes', ready and client ~= nil, true)
+  check('delayed pid publishes ready cache', wait_cache_ready(project), true)
+  local md = index.metadata(project)
+  local server_pid_lines = vim.fn.filereadable(server_pid_file) == 1 and vim.fn.readfile(server_pid_file) or {}
+  local actual_pid = tonumber(server_pid_lines[1] or '')
+  check('delayed pid metadata writer recorded', md and type(md.writer_pid), 'number')
+  check('delayed pid metadata matches server pid', md and md.writer_pid, actual_pid)
+  local session = client and state.for_client(client.id)
+  check('delayed pid session persistent', session and session.index_mode, 'persistent')
+  pcall(tick_timer.stop, tick_timer)
+  pcall(tick_timer.close, tick_timer)
+  stop_all_clients()
+  for _, buf in ipairs(bufs) do
+    vim.api.nvim_buf_delete(buf, { force = true })
+  end
+  vim.env.PATH = old_path
+  restore_rpc()
+end
+
+local function test_pid_failed_publication_refuses_start()
+  use_cache_env('pid-fail')
+  local jdk = make_fake_jdk('pid-fail-jdk21')
+  local project = make_project('pid-fail-project')
+  local log_path = vim.fs.joinpath(tmp, 'pid-fail.log')
+  local server_script = vim.fs.joinpath(tmp, 'pid_fail_lsp.lua')
+  make_fake_server(server_script, log_path)
+  local started_marker = vim.fs.joinpath(tmp, 'pid-fail-server-started')
+  local launcher = vim.fs.joinpath(tmp, 'pid-fail-launcher')
+  write_file(launcher, {
+    '#!/bin/sh',
+    'printf started > "' .. started_marker .. '"',
+    'exec "' .. vim.v.progpath .. '" --headless -u NONE -l "' .. server_script .. '"',
+  })
+  vim.fn.setfperm(launcher, 'rwxr-xr-x')
+  local bin = install_fake_mv('pid-fail', {
+    '#!/bin/sh',
+    'exit 1',
+  })
+  local restore_rpc = force_pid_fallback()
+  local old_path = vim.env.PATH
+  vim.env.PATH = bin .. ':' .. old_path
+  local plugin = require('netbeans_lsp')
+  plugin.setup({
+    profile = 'core',
+    launcher = launcher,
+    jdk_home = jdk,
+    progress = false,
+    activation = { trust = false },
+    index = { enabled = true },
+  })
+  local buf = open_java({}, vim.fs.joinpath(project, 'src', 'Main.java'))
+  local attempted = vim.wait(5000, function()
+    return index.metadata(project) ~= nil
+      and #vim.lsp.get_clients({ name = 'netbeans', _uninitialized = true }) == 0
+  end, 20)
+  check('failed pid publication exits client', attempted, true)
+  vim.wait(200, function()
+    return false
+  end, 10)
+  check('failed pid publication refuses server launch', vim.fn.filereadable(started_marker), 0)
+  local md = index.metadata(project)
+  check('failed pid publication leaves unready metadata', md and md.ready, false)
+  check('failed pid publication leaves no writer pid', md and md.writer_pid, nil)
+  local owner = md and index.generation_owner(project, md.generation)
+  check(
+    'failed pid publication leaves unconfirmed owner',
+    owner ~= nil and owner.writer_pid == nil and owner.state ~= 'no_writer',
+    true
+  )
+  local old_cache_dir = md and vim.fs.joinpath(index.project_dir(project), md.generation)
+  local sentinel = old_cache_dir and vim.fs.joinpath(old_cache_dir, 'pid-fail-sentinel.dat')
+  write_file(sentinel, { 'keep' })
+  local ok_clear, err_clear = index.clear(project)
+  check('failed pid publication cache clear refused', ok_clear, nil)
+  check(
+    'failed pid publication clear names unconfirmed',
+    type(err_clear) == 'string' and err_clear:find('unconfirmed', 1, true) ~= nil,
+    true
+  )
+  check('failed pid publication clear preserves sentinel', vim.fn.filereadable(sentinel), 1)
+  local retry, err = index.acquire(project, { launcher = launcher })
+  check('failed pid publication retry acquires', type(retry), 'table')
+  check('failed pid publication retry no lock error', err, nil)
+  check('failed pid publication retry cold', retry and retry.cache_hit, false)
+  check('failed pid publication retry reason', retry and retry.reason, 'cache incomplete')
+  check('failed pid publication retry new generation', retry and retry.generation ~= md.generation, true)
+  check('failed pid publication old cache preserved', vim.fn.isdirectory(old_cache_dir), 1)
+  index.release(retry)
+  vim.api.nvim_buf_delete(buf, { force = true })
+  stop_all_clients()
+  vim.env.PATH = old_path
+  restore_rpc()
+end
+
+local function test_pid_unpublished_live_writer_not_clearable_reusable()
+  for _, kind in ipairs({ 'missing', 'malformed' }) do
+    use_cache_env('pid-live-' .. kind)
+    local jdk = make_fake_jdk('pid-live-' .. kind .. '-jdk21')
+    local project = make_project('pid-live-' .. kind .. '-project')
+    local log_path = vim.fs.joinpath(tmp, 'pid-live-' .. kind .. '.log')
+    local server_script = vim.fs.joinpath(tmp, 'pid_live_' .. kind .. '_lsp.lua')
+    make_fake_server(server_script, log_path)
+    local server_pid_file = vim.fs.joinpath(tmp, 'pid-live-' .. kind .. '-server.pid')
+    local launcher = vim.fs.joinpath(tmp, 'pid-live-' .. kind .. '-launcher')
+    write_file(launcher, {
+      '#!/bin/sh',
+      'printf "%s\\n" "$$" > "' .. server_pid_file .. '"',
+      'exec "' .. vim.v.progpath .. '" --headless -u NONE -l "' .. server_script .. '"',
+    })
+    vim.fn.setfperm(launcher, 'rwxr-xr-x')
+    local mv_lines = kind == 'missing'
+        and {
+          '#!/bin/sh',
+          'exit 0',
+        }
+      or {
+        '#!/bin/sh',
+        'printf "%s\\n" "123bad" > "$3"',
+        'exit 0',
+      }
+    local bin = install_fake_mv('pid-live-' .. kind, mv_lines)
+    local restore_rpc = force_pid_fallback()
+    local old_path = vim.env.PATH
+    vim.env.PATH = bin .. ':' .. old_path
+    local plugin = require('netbeans_lsp')
+    plugin.setup({
+      profile = 'core',
+      launcher = launcher,
+      jdk_home = jdk,
+      progress = false,
+      activation = { trust = false },
+      index = { enabled = true },
+    })
+    local bufs = {}
+    open_java(bufs, vim.fs.joinpath(project, 'src', 'Main.java'))
+    local ready, client = wait_for_client(log_path, 1)
+    check('unpublished ' .. kind .. ' client initializes', ready and client ~= nil, true)
+    local session = client and state.for_client(client.id)
+    check('unpublished ' .. kind .. ' session persistent', session and session.index_mode, 'persistent')
+    local md = index.metadata(project)
+    check('unpublished ' .. kind .. ' writer remains unrecorded', md and md.writer_pid, nil)
+    check('unpublished ' .. kind .. ' metadata not ready', md and md.ready, false)
+    local owner = md and index.generation_owner(project, md.generation)
+    check(
+      'unpublished ' .. kind .. ' owner unconfirmed',
+      owner and owner.writer_pid == nil and owner.state ~= 'no_writer',
+      true
+    )
+    local server_pid = tonumber((vim.fn.readfile(server_pid_file)[1] or ''))
+    check('unpublished ' .. kind .. ' server is live', server_pid and vim.uv.kill(server_pid, 0) == 0, true)
+    local cache_dir = session and session.cache_dir
+    local sentinel = cache_dir and vim.fs.joinpath(cache_dir, 'live-sentinel.dat')
+    write_file(sentinel, { 'live' })
+    index.release_session(session)
+    local ok_clear, err_clear = index.clear(project)
+    check('unpublished ' .. kind .. ' live writer blocks clear', ok_clear, nil)
+    check(
+      'unpublished ' .. kind .. ' clear error unconfirmed',
+      type(err_clear) == 'string' and err_clear:find('unconfirmed', 1, true) ~= nil,
+      true
+    )
+    check('unpublished ' .. kind .. ' live writer cache preserved', vim.fn.filereadable(sentinel), 1)
+    local retry, retry_err = index.acquire(project, { launcher = launcher })
+    check('unpublished ' .. kind .. ' successor acquires', type(retry), 'table')
+    check('unpublished ' .. kind .. ' successor no error', retry_err, nil)
+    check('unpublished ' .. kind .. ' successor cold', retry and retry.cache_hit, false)
+    check('unpublished ' .. kind .. ' successor reason', retry and retry.reason, 'cache incomplete')
+    check('unpublished ' .. kind .. ' successor new generation', retry and retry.cache_dir ~= cache_dir, true)
+    check('unpublished ' .. kind .. ' old generation preserved', vim.fn.isdirectory(cache_dir), 1)
+    index.release(retry)
+    check('unpublished ' .. kind .. ' server still live after checks', server_pid and vim.uv.kill(server_pid, 0) == 0, true)
+    vim.uv.kill(server_pid, 9)
+    vim.wait(3000, function()
+      return vim.uv.kill(server_pid, 0) ~= 0
+    end, 20)
+    stop_all_clients()
+    for _, buf in ipairs(bufs) do
+      vim.api.nvim_buf_delete(buf, { force = true })
+    end
+    vim.env.PATH = old_path
+    restore_rpc()
+  end
+end
+
 local function test_orphan_writer_generation_isolation()
   use_cache_env('orphan-writer')
   local jdk = make_fake_jdk('index-orphan-jdk21')
@@ -2207,6 +2547,10 @@ local function run()
   test_abrupt_writer_exit_after_indexing()
   test_user_handler_override_observes_completion()
   test_early_completion_before_initialize()
+  test_pidfile_records_and_async_watch()
+  test_pid_delayed_publication_fallback()
+  test_pid_failed_publication_refuses_start()
+  test_pid_unpublished_live_writer_not_clearable_reusable()
   test_nondetached_launcher_child_falls_back_isolated()
   test_plugin_cache_failure_falls_back_isolated()
   test_reload_commands_safe_behavior()

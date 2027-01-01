@@ -573,7 +573,7 @@ local function test_resolvers()
   check('gradle.prepare effective gradle_jdk', shared.effective, 'gradle_jdk')
   check(
     'gradle.prepare writes platform for shared JDK',
-    vim.fn.filereadable(userdir .. '/config/Services/Platforms/org-netbeans-api-java-Platform/nb_lsp_jdk_17.xml'),
+    vim.fn.filereadable(userdir .. '/config/Services/Platforms/org-netbeans-api-java-Platform/netbeans_lsp_jdk_17.xml'),
     1
   )
   local session_err_dir = vim.fs.joinpath(tmp, 'gradle-session-err')
@@ -636,7 +636,7 @@ local function test_resolvers()
   check(
     'gradle resolver auto-installed home',
     r_auto.home,
-    vim.fs.joinpath(auto_data, 'nvim', 'nb-lsp', 'jdks', '17')
+    vim.fs.joinpath(auto_data, 'nvim', 'netbeans-lsp.nvim', 'jdks', '17')
   )
   check('gradle resolver marks installed', r_auto.installed, true)
   check('gradle resolver records managed source', r_auto.source, 'managed (17)')
@@ -689,11 +689,11 @@ local function test_resolvers()
   check(
     'Gradle 9 target 8 auto-install path',
     r_g90_auto.home,
-    vim.fs.joinpath(g90_auto_data, 'nvim', 'nb-lsp', 'jdks', '17')
+    vim.fs.joinpath(g90_auto_data, 'nvim', 'netbeans-lsp.nvim', 'jdks', '17')
   )
   check(
     'Gradle 9 target 8 did not install Java 8',
-    vim.fn.isdirectory(vim.fs.joinpath(g90_auto_data, 'nvim', 'nb-lsp', 'jdks', '8')),
+    vim.fn.isdirectory(vim.fs.joinpath(g90_auto_data, 'nvim', 'netbeans-lsp.nvim', 'jdks', '8')),
     0
   )
 
@@ -714,7 +714,7 @@ local function test_resolvers()
   check('gradle resolver without auto-install errors', type(r_noauto.error), 'string')
   check(
     'auto-install disabled leaves no JDK install',
-    vim.fn.isdirectory(vim.fs.joinpath(noauto_data, 'nvim', 'nb-lsp', 'jdks', '17')),
+    vim.fn.isdirectory(vim.fs.joinpath(noauto_data, 'nvim', 'netbeans-lsp.nvim', 'jdks', '17')),
     0
   )
 
@@ -745,7 +745,7 @@ local function test_resolvers()
   check('server JDK outside wrapper interval rejected', type(r_server_83.error), 'string')
   check(
     'server JDK rejection did not download',
-    vim.fn.isdirectory(vim.fs.joinpath(server_cand_data, 'nvim', 'nb-lsp', 'jdks', '17')),
+    vim.fn.isdirectory(vim.fs.joinpath(server_cand_data, 'nvim', 'netbeans-lsp.nvim', 'jdks', '17')),
     0
   )
   local r_server_85_fallback = jdk.resolve_gradle(
@@ -931,11 +931,11 @@ local function test_managed_jdk_install()
   check(
     'async JDK install home',
     async_result and async_result.home,
-    vim.fs.joinpath(async_data, 'nvim', 'nb-lsp', 'jdks', '21')
+    vim.fs.joinpath(async_data, 'nvim', 'netbeans-lsp.nvim', 'jdks', '21')
   )
   check(
     'async JDK install java executable',
-    vim.fn.executable(vim.fs.joinpath(async_data, 'nvim', 'nb-lsp', 'jdks', '21', 'bin', 'java')),
+    vim.fn.executable(vim.fs.joinpath(async_data, 'nvim', 'netbeans-lsp.nvim', 'jdks', '21', 'bin', 'java')),
     1
   )
 
@@ -1005,7 +1005,7 @@ local function test_managed_jdk_install()
   -- Async JDK filesystem error releases lock and completes
   local err_data = vim.fs.joinpath(tmp, 'data-jdk-fs-error')
   vim.env.XDG_DATA_HOME = err_data
-  local err_root = vim.fs.joinpath(err_data, 'nvim', 'nb-lsp')
+  local err_root = vim.fs.joinpath(err_data, 'nvim', 'netbeans-lsp.nvim')
   vim.fn.mkdir(err_root, 'p')
   write_file(vim.fs.joinpath(err_root, 'jdks'), { 'not a directory' })
   local fs_done = false
@@ -1079,7 +1079,7 @@ local function test_setup_integration()
   check(
     'setup resolved managed server JDK home',
     plugin.config and plugin.config.jdk_home,
-    vim.fs.joinpath(vim.env.XDG_DATA_HOME, 'nvim', 'nb-lsp', 'jdks', '21')
+    vim.fs.joinpath(vim.env.XDG_DATA_HOME, 'nvim', 'netbeans-lsp.nvim', 'jdks', '21')
   )
   check('setup resolved managed JDK source', plugin.config and plugin.config.jdk_source, 'managed (21)')
   check('setup records JDK major', plugin.config and plugin.config.jdk_major, 21)
@@ -1115,7 +1115,7 @@ local function test_setup_integration()
   check(
     'setup managed JDK home',
     plugin.config.jdk_home,
-    vim.fs.joinpath(vim.env.XDG_DATA_HOME, 'nvim', 'nb-lsp', 'jdks', '21')
+    vim.fs.joinpath(vim.env.XDG_DATA_HOME, 'nvim', 'netbeans-lsp.nvim', 'jdks', '21')
   )
   check('setup managed JDK source', plugin.config.jdk_source, 'managed (21)')
 
@@ -1277,7 +1277,7 @@ local function test_gradle_gating_and_background()
   check('Maven-only root does not request Gradle JDK lookup', lookup_called, false)
   check(
     'Maven-only root creates no managed JDK directory',
-    vim.fn.isdirectory(vim.fs.joinpath(maven_data, 'nvim', 'nb-lsp', 'jdks', '17')),
+    vim.fn.isdirectory(vim.fs.joinpath(maven_data, 'nvim', 'netbeans-lsp.nvim', 'jdks', '17')),
     0
   )
 
@@ -1610,14 +1610,14 @@ local function test_native_lsp_gradle_provisioning()
     end
     local pref = read_text(marker) or ''
     local platform = read_text(marker .. '.platform') or ''
-    return pref:find('javaRuntimeId=nb_lsp_jdk_17', 1, true) ~= nil
+    return pref:find('javaRuntimeId=netbeans_lsp_jdk_17', 1, true) ~= nil
       and platform:find('jdks/17', 1, true) ~= nil
   end, 20)
   check('native LSP started after provisioning', marker_ready, true)
   local pref_text = marker_ready and read_text(marker) or ''
   check(
     'native client received managed Gradle javaRuntimeId',
-    pref_text:find('javaRuntimeId=nb_lsp_jdk_17', 1, true) ~= nil,
+    pref_text:find('javaRuntimeId=netbeans_lsp_jdk_17', 1, true) ~= nil,
     true
   )
   local platform_text = marker_ready and read_text(marker .. '.platform') or ''
@@ -1685,7 +1685,7 @@ local function test_native_lsp_gradle_provisioning()
   check(
     'queue resolver selects managed JDK 17',
     res17.home,
-    vim.fs.joinpath(data_queue, 'nvim', 'nb-lsp', 'jdks', '17')
+    vim.fs.joinpath(data_queue, 'nvim', 'netbeans-lsp.nvim', 'jdks', '17')
   )
   local res11 = jdk.resolve_gradle(cfg_queue, gradle72, {
     dirs = {},
@@ -1696,7 +1696,7 @@ local function test_native_lsp_gradle_provisioning()
   check(
     'queue resolver selects managed JDK 11',
     res11.home,
-    vim.fs.joinpath(data_queue, 'nvim', 'nb-lsp', 'jdks', '11')
+    vim.fs.joinpath(data_queue, 'nvim', 'netbeans-lsp.nvim', 'jdks', '11')
   )
   vim.api.nvim_buf_delete(buf17, { force = true })
   vim.api.nvim_buf_delete(buf11, { force = true })
@@ -1852,7 +1852,7 @@ local function test_root_policy_preflight_and_cancellation()
         return false
       end
       local pref = read_text(marker) or ''
-      return pref:find('javaRuntimeId=nb_lsp_jdk_17', 1, true) ~= nil
+      return pref:find('javaRuntimeId=netbeans_lsp_jdk_17', 1, true) ~= nil
     end, 20)
     check('root_markers native LSP starts after provisioning', ready, true)
     check('root_markers provisioning requested JDK 17', vim.tbl_contains(lookup17_calls, 17), true)
@@ -1890,7 +1890,7 @@ local function test_root_policy_preflight_and_cancellation()
         return false
       end
       local pref = read_text(marker) or ''
-      return pref:find('javaRuntimeId=nb_lsp_jdk_17', 1, true) ~= nil
+      return pref:find('javaRuntimeId=netbeans_lsp_jdk_17', 1, true) ~= nil
     end, 20)
     check('root_dir override native LSP starts after provisioning', ready, true)
     check('root_dir override provisioning requested JDK 17', vim.tbl_contains(lookup17_calls, 17), true)
@@ -2124,7 +2124,7 @@ local function test_root_policy_preflight_and_cancellation()
     check('cancelled queued Gradle request never starts', #lookup17_calls, 0)
     check(
       'cancelled queued Gradle request does not install',
-      vim.fn.isdirectory(vim.fs.joinpath(data_busy, 'nvim', 'nb-lsp', 'jdks', '17')),
+      vim.fn.isdirectory(vim.fs.joinpath(data_busy, 'nvim', 'netbeans-lsp.nvim', 'jdks', '17')),
       0
     )
     check('cancelled queued Gradle callback not resumed', busy_resumed, false)
@@ -2172,7 +2172,7 @@ local function test_root_policy_preflight_and_cancellation()
         return false
       end
       local pref = read_text(marker) or ''
-      return pref:find('javaRuntimeId=nb_lsp_jdk_17', 1, true) ~= nil
+      return pref:find('javaRuntimeId=netbeans_lsp_jdk_17', 1, true) ~= nil
     end, 20)
     check('nil root_dir fallback started after provisioning', ready, true)
     check('nil root_dir fallback requested JDK 17', vim.tbl_contains(lookup17_calls, 17), true)
@@ -2386,7 +2386,7 @@ local function test_root_policy_preflight_and_cancellation()
         return false
       end
       local pref = read_text(marker) or ''
-      return pref:find('javaRuntimeId=nb_lsp_jdk_17', 1, true) ~= nil
+      return pref:find('javaRuntimeId=netbeans_lsp_jdk_17', 1, true) ~= nil
     end, 20)
     vim.notify = saved_notify
     check('libuv fast callback root_dir starts after provisioning', ready, true)

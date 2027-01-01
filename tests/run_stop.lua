@@ -381,7 +381,7 @@ check('unrelated DAP session remains registered', sessions_by_id[202], unrelated
 check('global dap.session not consulted', session_calls, 0)
 check('repeated stop after paused stop is no-op', (dap_int.stop_selected()), 0)
 check('repeated stop sends no extra disconnect', #paused_session.disconnect_calls, 1)
-check('listeners cleaned after paused stop', prefix_listener_count('nb_lsp_app_'), 0)
+check('listeners cleaned after paused stop', prefix_listener_count('netbeans_lsp_app_'), 0)
 
 -- Running DAP run stopped through command; deferred close + repeated stops -----
 local running_root, running_buf = make_project('stop-running', 'demo.RunningApp')
@@ -409,7 +409,7 @@ check('running DAP close hook removed', next(running_session.on_close), nil)
 contains('running DAP log retained', panel.log_text(running_run.id), 'RUNNING_LOG')
 contains('running DAP compile output retained', panel.log_text(running_run.id), 'COMPILE_OK')
 check('stop after running DAP exit is no-op', (dap_int.stop({ run_id = running_run.id })), 0)
-check('listeners cleaned after running DAP stop', prefix_listener_count('nb_lsp_app_'), 0)
+check('listeners cleaned after running DAP stop', prefix_listener_count('netbeans_lsp_app_'), 0)
 
 -- Already exited DAP run: no disconnect, registration cleaned -----------------
 local exited_root, exited_buf = make_project('stop-exited', 'demo.ExitedApp')
@@ -423,7 +423,7 @@ check('already exited close hook removed', next(exited_session.on_close), nil)
 check('stop already exited run returns zero', (dap_int.stop({ run_id = exited_run.id })), 0)
 check('stop already exited sends no disconnect', #exited_session.disconnect_calls, 0)
 contains('exited DAP log retained', panel.log_text(exited_run.id), 'EXITED_LOG')
-check('listeners cleaned after natural exit', prefix_listener_count('nb_lsp_app_'), 0)
+check('listeners cleaned after natural exit', prefix_listener_count('netbeans_lsp_app_'), 0)
 
 -- Disconnect rejection: close hook runs before error callback ----------------
 local rejected_root, rejected_buf = make_project('stop-rejected', 'demo.RejectedApp')
@@ -450,7 +450,7 @@ check('rejected DAP does not claim application terminated', panel.log_text(rejec
 check_true('rejected DAP notification says application may still run', has_note('application may still be running'))
 check('rejected repeated stop after failure is no-op', (dap_int.stop({ run_id = rejected_run.id })), 0)
 check('rejected stop sends only one disconnect', #rejected_session.disconnect_calls, 1)
-check('listeners cleaned after rejected stop', prefix_listener_count('nb_lsp_app_'), 0)
+check('listeners cleaned after rejected stop', prefix_listener_count('netbeans_lsp_app_'), 0)
 
 -- Close without disconnect confirmation: report unconfirmed -------------------
 local unconfirmed_root, unconfirmed_buf = make_project('stop-unconfirmed', 'demo.UnconfirmedApp')
@@ -477,7 +477,7 @@ contains('unconfirmed DAP log retained', panel.log_text(unconfirmed_run.id), 'UN
 contains('unconfirmed DAP diagnostic', panel.log_text(unconfirmed_run.id), '[stop unconfirmed: session closed before disconnect was confirmed]')
 check('unconfirmed DAP does not claim application terminated', panel.log_text(unconfirmed_run.id):find('[application terminated]', 1, true), nil)
 check_true('unconfirmed DAP notification says application may still run', has_note('application may still be running'))
-check('listeners cleaned after unconfirmed stop', prefix_listener_count('nb_lsp_app_'), 0)
+check('listeners cleaned after unconfirmed stop', prefix_listener_count('netbeans_lsp_app_'), 0)
 
 -- Request fallback rejection stays alive, reports diagnostic, allows retry -----
 local request_root, request_buf = make_project('stop-request', 'demo.RequestApp')
@@ -522,7 +522,7 @@ contains('request fallback log retained', panel.log_text(request_run.id), 'REQUE
 contains('request fallback failure diagnostic retained', panel.log_text(request_run.id), '[stop failed: disconnect request rejected]')
 contains('request fallback confirmation summary', panel.log_text(request_run.id), '[application terminated]')
 check('request fallback repeated stop is no-op', (dap_int.stop({ run_id = request_run.id })), 0)
-check('listeners cleaned after request fallback stop', prefix_listener_count('nb_lsp_app_'), 0)
+check('listeners cleaned after request fallback stop', prefix_listener_count('netbeans_lsp_app_'), 0)
 
 -- Concurrent standard DAP and direct dual-build runs stay isolated -------------
 local std_root, std_buf = make_project('stop-std-concurrent', 'demo.ConcurrentApp')
@@ -591,7 +591,7 @@ contains('concurrent DAP log retained', panel.log_text(std_run.id), 'CONCURRENT_
 contains('direct log still retained after DAP stop', panel.log_text(direct_run.id), 'DIRECT_LOG')
 check('global unrelated session still untouched', #global_unrelated_session.disconnect_calls, 0)
 check('explicit DAP stop does not consult global dap.session', session_calls, 0)
-check('listeners cleaned after concurrent stops', prefix_listener_count('nb_lsp_app_'), 0)
+check('listeners cleaned after concurrent stops', prefix_listener_count('netbeans_lsp_app_'), 0)
 check('repeated explicit DAP stop is no-op', (dap_int.stop({ run_id = std_run.id })), 0)
 
 vim.notify = orig_notify

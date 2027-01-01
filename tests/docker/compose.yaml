@@ -1,8 +1,8 @@
-# Manual first-install test environment for nb-lsp.
+# Manual first-install test environment for netbeans-lsp.nvim.
 #
-#   docker compose -f tests/docker/compose.yaml run --rm nb-lsp-manual-test
+#   docker compose -f tests/docker/compose.yaml run --rm netbeans-lsp.nvim-manual-test
 #
-# The nb-lsp repository is bind-mounted read-only (the plugin keeps all of
+# The netbeans-lsp.nvim repository is bind-mounted read-only (the plugin keeps all of
 # its state under stdpath, never in the checkout), and your Java project
 # stays outside the image: set JAVA_PROJECT to its absolute host path, or
 # accept the bundled Maven fixture (read-write, so builds write target/
@@ -11,23 +11,23 @@
 # mount note in tests/docker/README.md).
 # See tests/docker/README.md.
 
-name: nb-lsp-manual-test
+name: netbeans-lsp.nvim-manual-test
 
 services:
-  nb-lsp-manual-test:
+  netbeans-lsp.nvim-manual-test:
     build:
       context: ../..
       dockerfile: tests/docker/Dockerfile
       platforms:
         - linux/arm64
-    image: nb-lsp-manual-test
+    image: netbeans-lsp.nvim-manual-test
     stdin_open: true
     tty: true
     working_dir: /workspace/project
     environment:
-      NB_LSP_SOURCE_DIR: /workspace/nb-lsp
+      NB_LSP_SOURCE_DIR: /workspace/netbeans-lsp.nvim
       JAVA_PROJECT_DIR: /workspace/project
     volumes:
-      - ../..:/workspace/nb-lsp:ro
+      - ../..:/workspace/netbeans-lsp.nvim:ro
       - ${JAVA_PROJECT:-../../tests/fixtures/maven-app}:/workspace/project
     command: ["nvim", "."]

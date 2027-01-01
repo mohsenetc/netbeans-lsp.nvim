@@ -832,6 +832,19 @@ function M.acquire(root, opts)
   return acquired
 end
 
+--- Mark that a server process may have been spawned for this cache handle.
+--- Prevents release() from classifying an unrecorded writer as "no writer"
+--- when the process was started but its pid was not yet published.
+--- @param handle table|nil
+--- @return boolean
+function M.expect_writer(handle)
+  if type(handle) ~= 'table' or handle.released then
+    return false
+  end
+  handle.writer_expected = true
+  return true
+end
+
 --- Record the actual server process pid that writes this cache generation.
 --- Ownership is persisted per generation so later metadata updates or
 --- successor generations cannot lose track of an old live writer.
@@ -877,6 +890,9 @@ function M.set_writer(handle, pid)
   handle.writer_pid = pid
   handle.metadata = metadata
   handle.clean_exit = false
+  if handle.indexing_complete then
+    M.mark_ready(handle)
+  end
   return true
 end
 
@@ -1005,6 +1021,7 @@ function M.attach_session(handle, session)
     session.cache_key = handle.key
     session.generation = handle.generation
     session.on_indexed = function()
+      handle.indexing_complete = true
       M.mark_ready(handle)
     end
     session.release_index = function()
@@ -1027,7 +1044,7 @@ function M.release(handle)
   if type(handle) ~= 'table' or handle.released then
     return
   end
-  if not handle.exit_recorded and handle.writer_pid == nil then
+  if not handle.exit_recorded and handle.writer_pid == nil and not handle.writer_expected then
     local owner = read_owner(handle.project_dir, handle.generation)
     if owner and owner.state == 'starting' and owner.writer_pid == nil then
       owner.state = 'no_writer'
@@ -1048,6 +1065,10 @@ end
 function M.release_session(session)
   if type(session) ~= 'table' then
     return
+  end
+  if type(session.stop_pid_watch) == 'function' then
+    pcall(session.stop_pid_watch)
+    session.stop_pid_watch = nil
   end
   local handle = session.index
   session.index = nil

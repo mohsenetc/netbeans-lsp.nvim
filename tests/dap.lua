@@ -444,12 +444,12 @@ check('first overlapping debuggee stopped exactly once', count_stopped(overlap_j
 check('second overlapping debuggee untouched', vim.tbl_contains(stopped_jobs, overlap_job2), false)
 check(
   'first launch listeners removed',
-  stub_dap2.listeners.after.event_terminated['nb_lsp_junit_debuggee_' .. root_x .. ':1111'],
+  stub_dap2.listeners.after.event_terminated['netbeans_lsp_junit_debuggee_' .. root_x .. ':1111'],
   nil
 )
 check_true(
   'second launch listeners remain registered',
-  stub_dap2.listeners.after.event_terminated['nb_lsp_junit_debuggee_' .. root_x .. ':2222'] ~= nil
+  stub_dap2.listeners.after.event_terminated['netbeans_lsp_junit_debuggee_' .. root_x .. ':2222'] ~= nil
 )
 fire_terminated({ config = { port = '2222', cwd = root_x } })
 vim.wait(600)
@@ -465,12 +465,12 @@ check('attach-failure safety timeout stops debuggee', vim.tbl_contains(stopped_j
 check('timeout teardown stops exactly once', count_stopped(real_sleep_job), 1)
 check(
   'timeout removes terminated listener',
-  stub_dap2.listeners.after.event_terminated['nb_lsp_junit_debuggee_' .. root_x .. ':3333'],
+  stub_dap2.listeners.after.event_terminated['netbeans_lsp_junit_debuggee_' .. root_x .. ':3333'],
   nil
 )
 check(
   'timeout removes exited listener',
-  stub_dap2.listeners.after.event_exited['nb_lsp_junit_debuggee_' .. root_x .. ':3333'],
+  stub_dap2.listeners.after.event_exited['netbeans_lsp_junit_debuggee_' .. root_x .. ':3333'],
   nil
 )
 vim.wait(300)
